@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block content %}
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+  <div class="bg-white rounded-2xl border border-slate-200 p-5">
+    <div class="text-xs font-semibold text-slate-500">Almost Out (Urgent)</div>
+    <div class="text-2xl font-extrabold text-rose-600 mt-1">{{ analytics.critical_count }}</div>
+    <div class="text-xs text-rose-600 font-semibold mt-1">Sales at Risk: ₱{{ analytics.total_revenue_at_risk|floatformat:2|intcomma }}</div>
+  </div>
+  <div class="bg-white rounded-2xl border border-slate-200 p-5">
+    <div class="text-xs font-semibold text-slate-500">Total Running Low</div>
+    <div class="text-2xl font-extrabold text-amber-600 mt-1">{{ analytics.low_count }}</div>
+    <div class="text-xs text-slate-500 mt-1">Products ready to restock</div>
+  </div>
+  <div class="bg-white rounded-2xl border border-slate-200 p-5">
+    <div class="text-xs font-semibold text-slate-500">Too Much Stock (Slow)</div>
+    <div class="text-2xl font-extrabold text-violet-600 mt-1">{{ analytics.overstock_count }}</div>
+    <div class="text-xs text-violet-700 font-semibold mt-1">Cash Stuck: ₱{{ analytics.cash_in_slow_stock|floatformat:2|intcomma }}</div>
+  </div>
+  <div class="bg-white rounded-2xl border border-slate-200 p-5">
+    <div class="text-xs font-semibold text-slate-500">Good Stock</div>
+    <div class="text-2xl font-extrabold text-emerald-600 mt-1">{{ analytics.healthy_count }}</div>
+    <div class="text-xs text-slate-500 mt-1">Plenty of stock on shelf</div>
+  </div>
+</div>
+
+<div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+  <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+    <div>
+      <h2 class="text-sm font-bold text-slate-900">Your Store Stock Alerts</h2>
+      <p class="text-xs text-slate-500">Friendly warnings before your fast-selling items run out</p>
+    </div>
+    <a href="{% url 'replenishment' %}" class="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Go to Shopping List →</a>
+  </div>
+
+  <div class="p-6 space-y-3">
+    {% for r in alerts %}
+    <div class="p-4 rounded-xl border border-slate-200 border-l-4 {% if r.status == 'Critical' %}border-l-rose-600 bg-rose-50/40{% elif r.status == 'Low' %}border-l-amber-500 bg-amber-50/40{% else %}border-l-violet-600 bg-violet-50/40{% endif %} flex flex-wrap items-center justify-between gap-4">
+      <div class="max-w-3xl">
+        <div class="flex items-center gap-2 mb-1">
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold {% if r.status == 'Critical' %}bg-rose-100 text-rose-700{% elif r.status == 'Low' %}bg-amber-100 text-amber-700{% else %}bg-violet-100 text-violet-700{% endif %}">
+            {% if r.status == 'Critical' %}🔴 {{ t.status_critical|upper }}{% elif r.status == 'Low' %}🟡 {{ t.status_low|upper }}{% else %}🟣 {{ t.status_overstock|upper }}{% endif %}
+          </span>
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-700">
+            {% if r.abc_tier == 'A' %}{{ t.tier_a }}{% elif r.abc_tier == 'B' %}{{ t.tier_b }}{% else %}{{ t.tier_c }}{% endif %}
+          </span>
+          <strong class="text-sm text-slate-900">{{ r.name }}</strong>
+        </div>
+        <p class="text-xs text-slate-700">{{ r.explanation }}</p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button onclick="inspectAiProduct({{ r.id }})" class="w-20 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-center hover:bg-slate-50">Advice</button>
+        {% if r.recommended_qty > 0 and is_owner %}
+        <form method="post" action="{% url 'replenishment' %}">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="generate_po" />
+          <input type="hidden" name="product_ids" value="{{ r.id }}" />
+          <button type="submit" class="w-36 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold text-center whitespace-nowrap">Buy +{{ r.recommended_qty }} {{ r.unit_label }}</button>
+        </form>
+        {% elif is_owner %}
+        <div class="w-36 hidden sm:block"></div>
+        {% endif %}
+      </div>
+    </div>
+    {% empty %}
+    <div class="text-center py-8 text-emerald-700 font-semibold text-sm">All good! None of your products are running low right now.</div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

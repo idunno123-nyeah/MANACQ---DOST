@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block content %}
+{% if analytics.upcoming_occasions %}
+<div class="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+  <div class="flex items-start gap-2.5 text-xs text-amber-950">
+    <span class="text-base leading-none">🎉</span>
+    <div>
+      <div class="font-extrabold">Upcoming Special Occasion — Plan Your Restock Early</div>
+      <div class="mt-0.5 text-amber-900">
+        {% for occ in analytics.upcoming_occasions %}
+        <span class="inline-block mr-3">
+          <strong>{{ occ.when_text }} ({{ occ.date_label }}):</strong> {{ occ.name }}{% if occ.impact_label != 'normal' %} <span class="font-bold text-amber-800">({{ occ.impact_label }} expected)</span>{% endif %}
+        </span>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  {% if is_owner %}
+  <a href="{% url 'settings' %}#special-occasions" class="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 text-xs font-bold shrink-0">Manage Dates</a>
+  {% endif %}
+</div>
+{% endif %}
+
+<!-- TODAY'S 3-STEP STORE CHECKLIST (GUIDED WORKFLOW FOR NON-TECHNICAL OWNERS) -->
+<div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+  <div class="flex items-center justify-between mb-3">
+    <h2 class="text-sm font-extrabold text-slate-900">{{ t.checklist_title }}</h2>
+    <span class="text-xs text-slate-500">{{ store.name }}</span>
+  </div>
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+    <a href="{% url 'sales' %}" class="p-4 rounded-xl border transition flex items-center justify-between gap-3 {% if recorded_today %}bg-emerald-50/70 border-emerald-200{% else %}bg-blue-50/70 border-blue-200 hover:bg-blue-100/70{% endif %}">
+      <div>
+        <div class="text-xs font-extrabold {% if recorded_today %}text-emerald-800{% else %}text-blue-800{% endif %}">{{ t.step1_title }}</div>
+        <div class="text-[11px] mt-0.5 {% if recorded_today %}text-emerald-700 font-semibold{% else %}text-blue-700{% endif %}">
+          {% if recorded_today %}{{ t.step1_done }}{% else %}{{ t.step1_todo }}{% endif %}
+        </div>
+      </div>
+      <span class="text-lg">{% if recorded_today %}✅{% else %}📝{% endif %}</span>
+    </a>
+
+    <a href="{% url 'notifications' %}" class="p-4 rounded-xl border transition flex items-center justify-between gap-3 {% if analytics.low_count > 0 %}bg-rose-50/70 border-rose-200 hover:bg-rose-100/70{% else %}bg-emerald-50/70 border-emerald-200{% endif %}">
+      <div>
+        <div class="text-xs font-extrabold {% if analytics.low_count > 0 %}text-rose-800{% else %}text-emerald-800{% endif %}">{{ t.step2_title }}</div>
+        <div class="text-[11px] mt-0.5 {% if analytics.low_count > 0 %}text-rose-700 font-semibold{% else %}text-emerald-700{% endif %}">
+          {{ analytics.low_count }} {{ t.step2_sub }}
+        </div>
+      </div>
+      <span class="text-lg">{% if analytics.low_count > 0 %}🔴{% else %}🟢{% endif %}</span>
+    </a>
+
+    <a href="{% url 'replenishment' %}" class="p-4 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 transition flex items-center justify-between gap-3">
+      <div>
+        <div class="text-xs font-extrabold text-slate-900">{{ t.step3_title }}</div>
+        <div class="text-[11px] text-slate-600 mt-0.5">
+          {% if pending_po_count > 0 %}{{ pending_po_count }} pending supplier order(s){% else %}{{ t.step3_sub }}{% endif %}
+        </div>
+      </div>
+      <span class="text-lg">🛒</span>
+    </a>
+  </div>
+</div>
+
+<!-- FRIENDLY QUICK SUMMARY CARDS (OWNER PROFIT & RISK VIEW) -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+  <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+    <div class="text-xs font-semibold text-slate-500">Total Sales (Last 30 Days)</div>
+    <div class="text-2xl font-extrabold text-slate-900 mt-1">₱{{ analytics.total_revenue|floatformat:2|intcomma }}</div>
+    <div class="text-xs text-emerald-600 font-semibold mt-1">Today's Sales: ₱{{ today_revenue|floatformat:2|intcomma }}</div>
+  </div>
+
+  <div class="bg-white rounded-2xl border border-emerald-200 bg-emerald-50/25 p-5 shadow-xs">
+    <div class="text-xs font-semibold text-emerald-800">Estimated Profit (30 Days)</div>
+    <div class="text-2xl font-extrabold text-emerald-700 mt-1">₱{{ analytics.total_profit|floatformat:2|intcomma }}</div>
+    <div class="text-xs text-emerald-700 font-semibold mt-1">{{ analytics.overall_margin_pct }}% average profit margin</div>
+  </div>
+
+  <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+    <div class="text-xs font-semibold text-slate-500">Items Running Low</div>
+    <div class="text-2xl font-extrabold text-rose-600 mt-1">{{ analytics.low_count }} Products</div>
+    <div class="text-xs text-rose-600 font-semibold mt-1">
+      Sales at Risk: ₱{{ analytics.total_revenue_at_risk|floatformat:2|intcomma }}
+    </div>
+  </div>
+
+  <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+    <div class="text-xs font-semibold text-slate-500">Budget Needed to Restock</div>
+    <div class="text-2xl font-extrabold text-blue-600 mt-1">₱{{ analytics.pending_restock_cost|floatformat:2|intcomma }}</div>
+    <div class="text-xs text-slate-500 mt-1">Stock On Hand: ₱{{ analytics.inventory_value|floatformat:2|intcomma }}</div>
+  </div>
+</div>
+
+<!-- WHAT YOU NEED TO BUY SOON + TOP EARNING PRODUCTS -->
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+  <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+    <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 class="text-sm font-bold text-slate-900">{{ t.buy_soon_title }}</h2>
+        <p class="text-xs text-slate-500">Traffic-light alerts showing how many days of stock you have left</p>
+      </div>
+      <a href="{% url 'replenishment' %}" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">Open Restock &amp; Alerts →</a>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-xs">
+        <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] border-b border-slate-200">
+          <tr>
+            <th class="px-5 py-3">Product</th>
+            <th class="px-4 py-3">
+              Days Left
+              <button type="button" onclick="openHelpTip('What is Days Left?', 'Shows about how many days your remaining stock will last based on your average daily sales.')" class="ml-1 inline-flex items-center justify-center w-4 h-4 rounded-full bg-slate-200 text-slate-700 font-bold text-[10px]">?</button>
+            </th>
+            <th class="px-4 py-3">Stock Left</th>
+            <th class="px-4 py-3">Suggested Buy</th>
+            <th class="px-4 py-3">Advice</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for r in urgent_items %}
+          <tr class="hover:bg-slate-50">
+            <td class="px-5 py-3">
+              <div class="font-bold text-slate-900">{{ r.name }}</div>
+              <div class="text-[11px] text-slate-500">
+                {% if r.abc_tier == 'A' %}{{ t.tier_a }}{% elif r.abc_tier == 'B' %}{{ t.tier_b }}{% else %}{{ t.tier_c }}{% endif %} • Sells {{ r.pace_text }}
+              </div>
+            </td>
+            <td class="px-4 py-3">
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-bold {% if r.status == 'Critical' %}bg-rose-50 text-rose-700{% else %}bg-amber-50 text-amber-700{% endif %}">
+                <span>{% if r.status == 'Critical' %}🔴{% else %}🟡{% endif %}</span>
+                <span>{{ r.days_left_text }}</span>
+              </span>
+            </td>
+            <td class="px-4 py-3">
+              <div class="font-bold text-slate-900">{{ r.stock }} {{ r.unit_label }}</div>
+              <div class="text-[10px] text-slate-400">Alert at {{ r.rop }} {{ r.unit_label }}</div>
+            </td>
+            <td class="px-4 py-3 font-extrabold text-blue-700">+{{ r.recommended_qty }} {{ r.unit_label }}</td>
+            <td class="px-4 py-3">
+              <button onclick="inspectAiProduct({{ r.id }})" class="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 font-semibold text-slate-700">Advice</button>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="5" class="px-5 py-8 text-center text-emerald-700 font-semibold">🟢 Great news! All your products have plenty of stock right now.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- PRODUCT GROUPS SUMMARY -->
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+    <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+      <div class="flex items-center gap-1.5">
+        <h2 class="text-sm font-bold text-slate-900">Your Top Earning Products</h2>
+        <button type="button" onclick="openHelpTip('How Products Are Grouped', 'Best-Sellers bring in around 70% of your store income, so you should never let them run out. Slow-Moving items sell rarely, so buy small amounts to save cash.')" class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-slate-200 text-slate-700 font-bold text-[10px]">?</button>
+      </div>
+      <a href="{% url 'analytics' %}" class="text-xs font-semibold text-blue-600 hover:underline">See Trends →</a>
+    </div>
+    <div class="p-5 space-y-3">
+      {% for t_item in analytics.abc_summary %}
+      <div class="p-3.5 rounded-xl border-l-4 {% if t_item.tier == 'A' %}bg-blue-50/70 border-blue-600{% elif t_item.tier == 'B' %}bg-emerald-50/70 border-emerald-600{% else %}bg-amber-50/70 border-amber-600{% endif %}">
+        <div class="flex justify-between text-xs font-bold {% if t_item.tier == 'A' %}text-blue-700{% elif t_item.tier == 'B' %}text-emerald-700{% else %}text-amber-700{% endif %}">
+          <span>{% if t_item.tier == 'A' %}{{ t.tier_a }}s{% elif t_item.tier == 'B' %}{{ t.tier_b }}{% else %}{{ t.tier_c }}{% endif %}</span>
+          <span>{{ t_item.share }}% ({{ t_item.count }})</span>
+        </div>
+        <div class="h-1.5 bg-slate-900/10 rounded-full my-2 overflow-hidden">
+          <div class="h-full rounded-full {% if t_item.tier == 'A' %}bg-blue-600{% elif t_item.tier == 'B' %}bg-emerald-600{% else %}bg-amber-500{% endif %}" style="width: {{ t_item.share }}%"></div>
+        </div>
+        <div class="text-[11px] text-slate-600">{{ t_item.desc }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<!-- RECENT STOCK UPDATES -->
+<div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+  <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+    <div>
+      <h2 class="text-sm font-bold text-slate-900">Recent Stock Updates</h2>
+      <p class="text-xs text-slate-500">Latest sales recorded and supplier deliveries added</p>
+    </div>
+    <a href="{% url 'analytics' %}" class="text-xs font-semibold text-blue-600 hover:underline">View Daily Sales Charts →</a>
+  </div>
+  <div class="p-4 grid grid-cols-1 md:grid-cols-3 gap-3">
+    {% for m in recent_movements %}
+    <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100 text-xs">
+      <div class="flex justify-between font-bold gap-2">
+        <span class="text-slate-800 truncate">{{ m.product.name }}</span>
+        <span class="shrink-0 {% if m.quantity_delta >= 0 %}text-emerald-600{% else %}text-rose-600{% endif %}">{% if m.quantity_delta >= 0 %}+{% endif %}{{ m.quantity_delta }} {{ m.product.unit_label }}</span>
+      </div>
+      <div class="text-[11px] text-slate-500 mt-1">{{ m.reference_note }} • Left: {{ m.balance_after }} {{ m.product.unit_label }}</div>
+    </div>
+    {% empty %}
+    <div class="col-span-3 text-xs text-slate-500 text-center py-6">No recent stock updates yet.</div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

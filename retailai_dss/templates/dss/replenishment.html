@@ -1,0 +1,894 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block content %}
+{% if analytics.upcoming_occasions %}
+<div class="rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+  <div class="flex items-start gap-2.5 text-xs text-amber-950">
+    <span class="text-base leading-none">🎉</span>
+    <div>
+      <div class="font-extrabold">Special Occasion Coming Up Soon</div>
+      <div class="mt-0.5 text-amber-900">
+        {% for occ in analytics.upcoming_occasions %}
+        <span class="inline-block mr-3">
+          <strong>{{ occ.when_text }} ({{ occ.date_label }}):</strong> {{ occ.name }}{% if occ.impact_label != 'normal' %} <span class="font-bold text-amber-800">({{ occ.impact_label }} expected)</span>{% endif %}
+        </span>
+        {% endfor %}
+        — consider bumping quantities on your best-sellers.
+      </div>
+    </div>
+  </div>
+  {% if is_owner %}
+  <a href="{% url 'settings' %}#special-occasions" class="px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 text-xs font-bold shrink-0">Manage Dates</a>
+  {% endif %}
+</div>
+{% endif %}
+
+<!-- COLLAPSIBLE RESTOCK RULES PANEL (APPEARS RIGHT AT THE TOP WHEN CLICKED) -->
+{% if is_owner %}
+<div id="restock-rules-panel" class="hidden bg-slate-900 text-white rounded-2xl p-5 shadow-md border border-slate-800">
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div>
+      <div class="text-sm font-bold">Customize Your Restock Rules</div>
+      <div class="text-xs text-slate-400 mt-0.5">Change how many days of sales to look at and how many days of stock you want to buy.</div>
+    </div>
+    <form method="post" class="flex flex-wrap items-end gap-3 text-xs">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="update_ai_config" />
+      <div>
+        <label class="block text-[10px] uppercase font-bold text-slate-400 mb-1">Sales Days to Average</label>
+        <select name="ma_window_days" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white">
+          <option value="3" {% if store.ma_window_days == 3 %}selected{% endif %}>Last 3 Days</option>
+          <option value="7" {% if store.ma_window_days == 7 %}selected{% endif %}>Last 7 Days (Default)</option>
+          <option value="14" {% if store.ma_window_days == 14 %}selected{% endif %}>Last 14 Days</option>
+          <option value="30" {% if store.ma_window_days == 30 %}selected{% endif %}>Last 30 Days</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-[10px] uppercase font-bold text-slate-400 mb-1">Safety Cushion</label>
+        <select name="service_level_z" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white">
+          <option value="1.28" {% if store.service_level_z|stringformat:"s" == "1.28" %}selected{% endif %}>Normal</option>
+          <option value="1.65" {% if store.service_level_z|stringformat:"s" == "1.65" %}selected{% endif %}>Safe (Recommended)</option>
+          <option value="2.05" {% if store.service_level_z|stringformat:"s" == "2.05" %}selected{% endif %}>Extra Safe</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-[10px] uppercase font-bold text-slate-400 mb-1">Buy Enough For</label>
+        <div class="flex items-center gap-2">
+          <select id="rules-cov-select" onchange="handleRulesCovChange()" class="bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-white">
+            <option value="7" {% if store.coverage_days == 7 %}selected{% endif %}>7 Days</option>
+            <option value="10" {% if store.coverage_days == 10 %}selected{% endif %}>10 Days</option>
+            <option value="14" {% if store.coverage_days == 14 %}selected{% endif %}>14 Days</option>
+            <option value="__custom__" {% if store.coverage_days != 7 and store.coverage_days != 10 and store.coverage_days != 14 %}selected{% endif %}>Custom...</option>
+          </select>
+          <div id="rules-cov-custom-wrap" class="{% if store.coverage_days == 7 or store.coverage_days == 10 or store.coverage_days == 14 %}hidden {% endif %}flex items-center gap-1">
+            <input
+              id="rules-cov-custom"
+              type="number"
+              min="1"
+              max="30"
+              value="{{ store.coverage_days }}"
+              oninput="syncRulesCovValue()"
+              class="w-16 bg-slate-800 border border-blue-500 rounded-lg px-2 py-2 text-white font-bold text-center"
+            />
+            <span class="text-slate-400 text-[11px] font-semibold">days</span>
+          </div>
+          <input type="hidden" id="rules-cov-val" name="coverage_days" value="{{ store.coverage_days }}" />
+        </div>
+      </div>
+      <button type="submit" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 font-bold text-white">Save Rules</button>
+      <button type="button" onclick="toggleRestockRules()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold">Close ✕</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<!-- UNIFIED RESTOCK & ALERTS SUMMARY CARDS -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+  <a href="{% url 'replenishment' %}?tab=buy" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs hover:border-rose-300 transition block">
+    <div class="text-xs font-semibold text-slate-500">Almost Out (Urgent)</div>
+    <div class="text-2xl font-extrabold text-rose-600 mt-1">{{ analytics.critical_count }}</div>
+    <div class="text-xs text-rose-600 font-semibold mt-1">Sales at Risk: ₱{{ analytics.total_revenue_at_risk|floatformat:2|intcomma }}</div>
+  </a>
+  <a href="{% url 'replenishment' %}?tab=buy" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs hover:border-blue-300 transition block">
+    <div class="text-xs font-semibold text-slate-500">Total Items to Buy</div>
+    <div class="text-2xl font-extrabold text-blue-600 mt-1">{{ buy_count }}</div>
+    <div class="text-xs text-slate-500 mt-1">{% if is_owner %}Est. Restock Cost: <strong>₱{{ analytics.pending_restock_cost|floatformat:2|intcomma }}</strong>{% else %}Ready to order{% endif %}</div>
+  </a>
+  <a href="{% url 'replenishment' %}?tab=overstock" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs hover:border-violet-300 transition block">
+    <div class="text-xs font-semibold text-slate-500">Too Much Stock (Slow)</div>
+    <div class="text-2xl font-extrabold text-violet-600 mt-1">{{ overstock_count }}</div>
+    <div class="text-xs text-violet-700 font-semibold mt-1">Cash Stuck: ₱{{ analytics.cash_in_slow_stock|floatformat:2|intcomma }}</div>
+  </a>
+  <a href="{% url 'replenishment' %}?tab=on_order" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs hover:border-emerald-300 transition block">
+    <div class="text-xs font-semibold text-slate-500">On the Way</div>
+    <div class="text-2xl font-extrabold text-emerald-600 mt-1">{{ on_order_count }}</div>
+    <div class="text-xs text-slate-500 mt-1">Items waiting for delivery</div>
+  </a>
+</div>
+
+<!-- SUGGESTED SHOPPING LIST -->
+<div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+  <form id="bulk-order-form" method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="generate_po" />
+    <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="text-sm font-bold text-slate-900">Restock &amp; Low-Stock Alerts</h2>
+        <p class="text-xs text-slate-500">Best-sellers running low are ranked first based on your sales trend, delivery time, and safety cushion.</p>
+        <div class="flex flex-wrap items-center gap-1.5 mt-2.5 text-xs">
+          <a href="{% url 'replenishment' %}?tab=buy{% if selected_supplier != 'ALL' %}&supplier={{ selected_supplier }}{% endif %}" class="px-3 py-1 rounded-full font-bold transition {% if active_tab == 'buy' %}bg-emerald-600 text-white{% else %}bg-slate-100 text-slate-600 hover:bg-slate-200{% endif %}">
+            To Buy ({{ buy_count }})
+          </a>
+          {% if on_order_count > 0 or active_tab == 'on_order' %}
+          <a href="{% url 'replenishment' %}?tab=on_order{% if selected_supplier != 'ALL' %}&supplier={{ selected_supplier }}{% endif %}" class="px-3 py-1 rounded-full font-bold transition {% if active_tab == 'on_order' %}bg-blue-600 text-white{% else %}bg-blue-50 text-blue-700 hover:bg-blue-100{% endif %}">
+            🚚 On the Way ({{ on_order_count }})
+          </a>
+          {% endif %}
+          {% if overstock_count > 0 or active_tab == 'overstock' %}
+          <a href="{% url 'replenishment' %}?tab=overstock{% if selected_supplier != 'ALL' %}&supplier={{ selected_supplier }}{% endif %}" class="px-3 py-1 rounded-full font-bold transition {% if active_tab == 'overstock' %}bg-violet-600 text-white{% else %}bg-violet-50 text-violet-700 hover:bg-violet-100{% endif %}">
+            🟣 Too Much Stock ({{ overstock_count }})
+          </a>
+          {% endif %}
+          <a href="{% url 'replenishment' %}?tab=all{% if selected_supplier != 'ALL' %}&supplier={{ selected_supplier }}{% endif %}" class="px-3 py-1 rounded-full font-semibold transition {% if active_tab == 'all' %}bg-slate-800 text-white{% else %}bg-slate-100 text-slate-600 hover:bg-slate-200{% endif %}">
+            All Items ({{ analytics.products|length }})
+          </a>
+          <select id="supplier-filter-select" onchange="applySupplierFilter(this.value)" class="ml-1 px-2.5 py-1 rounded-full border border-slate-300 bg-white text-slate-700 font-semibold text-xs">
+            <option value="ALL" {% if selected_supplier == 'ALL' %}selected{% endif %}>All Suppliers</option>
+            {% for s in suppliers %}
+            <option value="{{ s.id }}" {% if selected_supplier == s.id|stringformat:"s" %}selected{% endif %}>{{ s.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        {% if is_owner %}
+        <button type="button" id="btn-adjust-rules" onclick="toggleRestockRules()" class="px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700">
+          ⚙ Adjust Restock Rules
+        </button>
+        <button type="button" id="btn-order-selected" onclick="openBulkOrderPreview()" {% if visible_buy_count == 0 %}disabled{% endif %} class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs disabled:opacity-40">
+          ✓ Restock Selected ({{ visible_buy_count }})
+        </button>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if is_owner and active_tab == 'buy' and visible_buy_count > 0 %}
+    <div class="px-6 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div class="text-slate-700 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span>Selected: <strong id="selected-items-count">{{ visible_buy_count }}</strong> items</span>
+        <span class="text-slate-300">•</span>
+        <span>Restock Cost: <strong id="selected-budget-total" class="text-blue-700 text-sm">₱{{ visible_buy_total|floatformat:2|intcomma }}</strong></span>
+        <span class="text-slate-300">•</span>
+        <span>Expected Sales: <strong id="selected-revenue-total" class="text-slate-900">₱{{ visible_buy_revenue|floatformat:2|intcomma }}</strong></span>
+        <span class="text-slate-300">•</span>
+        <span>Expected Profit: <strong id="selected-profit-total" class="text-emerald-700">+₱{{ visible_buy_profit|floatformat:2|intcomma }}</strong></span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" onclick="toggleAllBuyBoxes(true)" class="text-blue-600 font-semibold hover:underline">Select All</button>
+        <span class="text-slate-300">|</span>
+        <button type="button" onclick="toggleAllBuyBoxes(false)" class="text-slate-500 font-semibold hover:underline">Clear</button>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-xs">
+        <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] border-b border-slate-200">
+          <tr>
+            <th class="px-4 py-3 w-10">Pick</th>
+            <th class="px-4 py-3">Product</th>
+            <th class="px-4 py-3">Stock Left</th>
+            <th class="px-4 py-3">Will Last About</th>
+            <th class="px-4 py-3">Suggested to Buy</th>
+            <th class="px-4 py-3">Reason</th>
+            <th class="px-4 py-3 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for r in displayed_products %}
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-3">
+              <input type="checkbox" name="product_ids" value="{{ r.id }}" data-est-cost="{{ r.est_order_cost }}" data-est-rev="{{ r.est_order_revenue }}" data-est-profit="{{ r.est_order_profit }}" onchange="recalcSelectedBudget()" {% if r.recommended_qty > 0 %}checked{% else %}disabled{% endif %} class="rounded border-slate-300" />
+            </td>
+            <td class="px-4 py-3">
+              <div class="font-bold text-slate-900">{{ r.name }}</div>
+              <div class="mt-0.5 text-[11px] text-slate-500">
+                <span class="px-2 py-0.5 rounded-full font-bold {% if r.abc_tier == 'A' %}bg-blue-50 text-blue-700{% elif r.abc_tier == 'B' %}bg-emerald-50 text-emerald-700{% else %}bg-amber-50 text-amber-700{% endif %}">
+                  {% if r.abc_tier == 'A' %}Best-Seller{% elif r.abc_tier == 'B' %}Steady{% else %}Slow-Moving{% endif %}
+                </span>
+                <span class="ml-1 px-2 py-0.5 rounded-full font-semibold {% if r.confidence_level == 'High' %}bg-emerald-50 text-emerald-700{% elif r.confidence_level == 'Medium' %}bg-amber-50 text-amber-700{% else %}bg-slate-100 text-slate-600{% endif %}">
+                  {{ r.confidence_label }}
+                </span>
+              </div>
+              <div class="mt-1 text-[11px] text-slate-600">
+                <span class="font-semibold text-slate-800">{{ r.supplier }}</span>
+                {% if r.supplier_contact %} • <span class="text-blue-700 font-semibold">📞 {{ r.supplier_contact }}</span>{% endif %}
+                • {{ r.lead_time }}d delivery
+              </div>
+            </td>
+            <td class="px-4 py-3">
+              <span class="px-2.5 py-0.5 rounded-full font-bold {% if r.status == 'Critical' %}bg-rose-50 text-rose-700{% elif r.status == 'Low' %}bg-amber-50 text-amber-700{% elif r.status == 'On Order' %}bg-blue-50 text-blue-700{% elif r.status == 'Overstock' %}bg-violet-50 text-violet-700{% else %}bg-emerald-50 text-emerald-700{% endif %}">
+                {% if r.status == 'Critical' %}🔴{% elif r.status == 'Low' %}🟡{% elif r.status == 'On Order' %}🚚{% elif r.status == 'Overstock' %}🟣{% else %}🟢{% endif %} {{ r.stock }} {{ r.unit_label }} left
+              </span>
+              <div class="text-[10px] text-slate-400 mt-0.5">Alert at {{ r.rop }} {{ r.unit_label }}</div>
+            </td>
+            <td class="px-4 py-3 font-bold">{{ r.days_left_text }}</td>
+            <td class="px-4 py-3">
+              {% if r.recommended_qty > 0 %}
+              <div class="font-extrabold text-blue-700 text-sm whitespace-nowrap">+{{ r.recommended_qty }} {{ r.unit_label }}</div>
+              {% if is_owner %}
+              <div class="text-[11px] text-slate-500 mt-0.5">Cost ₱{{ r.est_order_cost|floatformat:2|intcomma }}</div>
+              <div class="text-[11px] text-emerald-700 font-semibold">Profit +₱{{ r.est_order_profit|floatformat:2|intcomma }}</div>
+              {% endif %}
+              {% elif r.status == 'On Order' %}
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 font-bold">🚚 On order (+{{ r.pending_po_qty }} {{ r.unit_label }})</span>
+              {% elif r.status == 'Overstock' %}
+              <div class="font-bold text-violet-700">Don't buy yet</div>
+              {% if is_owner %}<div class="text-[11px] text-slate-500">Cash stuck: ₱{{ r.stock_value|floatformat:2|intcomma }}</div>{% endif %}
+              {% else %}
+              <span class="text-slate-400 font-semibold">Enough stock</span>
+              {% endif %}
+            </td>
+            <td class="px-4 py-3 max-w-sm text-slate-600">{{ r.explanation }}</td>
+            <td class="px-4 py-3">
+              <div class="flex items-center justify-end gap-1.5">
+                <button type="button" onclick="inspectAiProduct({{ r.id }})" class="w-16 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 font-semibold text-center">Advice</button>
+                {% if r.recommended_qty > 0 and is_owner %}
+                <button type="button" onclick="openContactSupplierModal('{{ r.id }}')" class="w-28 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-center whitespace-nowrap">📞 Contact</button>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="7" class="px-6 py-10 text-center">
+              {% if active_tab == 'buy' %}
+              <div class="text-emerald-700 font-bold text-sm">✓ All caught up! Nothing left to order right now.</div>
+              <p class="text-xs text-slate-500 mt-1">
+                {% if on_order_count > 0 %}
+                Your <strong>{{ on_order_count }}</strong> ordered item(s) moved to
+                <a href="{% url 'replenishment' %}?tab=on_order" class="text-blue-600 font-bold hover:underline">🚚 On the Way</a>
+                — scroll down to <strong>Supplier Orders &amp; Deliveries</strong> to print, cancel, or mark delivered.
+                {% else %}
+                Check <strong>Supplier Orders &amp; Deliveries</strong> below to review past deliveries.
+                {% endif %}
+              </p>
+              {% elif active_tab == 'on_order' %}
+              <div class="text-slate-600 font-semibold text-sm">No items are currently waiting for delivery.</div>
+              {% else %}
+              <div class="text-slate-500 text-sm">No products found.</div>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </form>
+</div>
+
+<!-- SAVED SUPPLIER ORDERS & DELIVERIES -->
+<div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+  <div class="px-6 py-4 border-b border-slate-200">
+    <h2 class="text-sm font-bold text-slate-900">Supplier Orders &amp; Deliveries</h2>
+    <p class="text-xs text-slate-500">Call or text your supplier using their number below, or print the order slip. When the stocks arrive, click <strong>✓ Mark Delivered</strong>.</p>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="w-full text-left text-xs">
+      <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] border-b border-slate-200">
+        <tr>
+          <th class="px-5 py-3">Order #</th>
+          <th class="px-4 py-3">Supplier &amp; Contact</th>
+          <th class="px-4 py-3">Date</th>
+          <th class="px-4 py-3">Items Ordered</th>
+          {% if is_owner %}<th class="px-4 py-3">Estimated Cost</th>{% endif %}
+          <th class="px-4 py-3">Status</th>
+          <th class="px-4 py-3">Actions</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for po in purchase_orders %}
+        <tr class="hover:bg-slate-50">
+          <td class="px-5 py-3 font-bold text-slate-900">{{ po.po_number }}</td>
+          <td class="px-4 py-3">
+            <div class="font-bold text-slate-900">{{ po.supplier_name|default:"General Supplier" }}</div>
+            {% if po.supplier and po.supplier.contact_number %}
+            <div class="text-[11px] text-slate-600 mt-0.5">
+              {% if po.supplier.contact_person %}{{ po.supplier.contact_person }} • {% endif %}
+              <button type="button" onclick="showDemoContactToast('call', '{{ po.supplier.contact_person|default:po.supplier_name|escapejs }}', '{{ po.supplier_name|escapejs }}', '{{ po.supplier.contact_number|escapejs }}', '{{ po.po_number|escapejs }}')" class="text-blue-700 font-bold hover:underline">📞 {{ po.supplier.contact_number }}</button>
+            </div>
+            {% endif %}
+          </td>
+          <td class="px-4 py-3">
+            <div class="font-semibold text-slate-800">{{ po.order_date|date:"M d, Y" }}</div>
+            {% if po.status == 'PENDING' %}
+              {% if po.is_overdue %}
+              <div class="text-[11px] font-bold text-rose-600 mt-0.5">⚠ Late (expected {{ po.expected_date|date:"M d" }}) — Follow up</div>
+              {% else %}
+              <div class="text-[11px] text-slate-500 mt-0.5">Expected: {{ po.expected_date|date:"D, M d" }}</div>
+              {% endif %}
+            {% elif po.status == 'RECEIVED' and po.received_at %}
+            <div class="text-[11px] text-emerald-700 mt-0.5">Arrived: {{ po.received_at|date:"M d, Y" }}</div>
+            {% endif %}
+          </td>
+          <td class="px-4 py-3">
+            {% for it in po.items.all %}
+            <div>
+              <strong>{{ it.quantity_ordered }} {{ it.product.unit_label }}</strong> — {{ it.product.name }}
+              {% if po.status == 'RECEIVED' and it.quantity_received is not None and it.quantity_received != it.quantity_ordered %}
+              <span class="ml-1 px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 text-[10px] font-bold">received {{ it.quantity_received }} of {{ it.quantity_ordered }}</span>
+              {% endif %}
+            </div>
+            {% endfor %}
+          </td>
+          {% if is_owner %}<td class="px-4 py-3 font-bold">₱{{ po.total_estimated_cost|floatformat:2|intcomma }}</td>{% endif %}
+          <td class="px-4 py-3">
+            {% if po.report_obj %}
+              {% if po.report_obj.status == 'OPEN' %}
+              <span class="px-2.5 py-0.5 rounded-full font-bold bg-amber-100 text-amber-800">
+                ⚠ Discrepancy (Open)
+              </span>
+              <div class="text-[11px] text-amber-800 font-semibold mt-1">
+                {{ po.report_obj.report_number }} • {% if po.report_obj.variance_qty > 0 %}+{% endif %}{{ po.report_obj.variance_qty }} units
+              </div>
+              {% else %}
+              <span class="px-2.5 py-0.5 rounded-full font-bold bg-emerald-50 text-emerald-700">
+                ✓ Delivered (Resolved)
+              </span>
+              <div class="text-[11px] text-slate-500 mt-1">{{ po.report_obj.report_number }}</div>
+              {% endif %}
+            {% else %}
+            <span class="px-2.5 py-0.5 rounded-full font-bold {% if po.status == 'RECEIVED' %}bg-emerald-50 text-emerald-700{% elif po.status == 'CANCELLED' %}bg-slate-100 text-slate-500{% else %}bg-amber-50 text-amber-700{% endif %}">
+              {% if po.status == 'RECEIVED' %}Delivered &amp; Added{% elif po.status == 'CANCELLED' %}Cancelled{% else %}To Buy / Pending{% endif %}
+            </span>
+            {% endif %}
+          </td>
+          <td class="px-4 py-3">
+            <div class="flex flex-wrap gap-1.5">
+              <a href="{% url 'po_print' po.id %}" target="_blank" class="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 font-semibold">Print List</a>
+              {% if po.report_obj %}
+              <a href="{% url 'discrepancy_report' po.id %}" target="_blank" class="px-2.5 py-1 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100 font-bold">📄 Report</a>
+                {% if po.report_obj.status == 'OPEN' and is_owner %}
+                <button type="button" onclick="openResolveReportModal({{ po.report_obj.id }}, '{{ po.report_obj.report_number|escapejs }}', '{{ po.po_number|escapejs }}', '{{ po.supplier_name|escapejs }}', {{ po.report_obj.variance_qty }}, '{{ po.report_obj.variance_value }}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">✓ Resolve</button>
+                {% endif %}
+              {% endif %}
+              {% if po.status == 'PENDING' and is_owner %}
+              <button type="button" onclick="openReceiveModal('{{ po.id }}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">✓ Mark Delivered</button>
+              <form method="post" onsubmit="return confirm('Cancel {{ po.po_number }}? Its items will move back to Suggested Items to Buy Today.')">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="cancel_po" />
+                <input type="hidden" name="po_id" value="{{ po.id }}" />
+                <button type="submit" class="px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 font-semibold">Cancel</button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="px-5 py-6 text-center text-slate-500">No supplier orders placed yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if is_owner %}
+<!-- PER-SUPPLIER BULK ORDER PREVIEW MODAL -->
+<div id="bulk-preview-modal" class="fixed inset-0 bg-slate-900/50 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full overflow-hidden">
+    <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+      <div>
+        <h3 class="font-extrabold text-slate-900">Confirm Supplier Orders</h3>
+        <p class="text-xs text-slate-500 mt-0.5">Review your selected items grouped per supplier before tracking deliveries.</p>
+      </div>
+      <button type="button" onclick="closeBulkOrderPreview()" class="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-semibold">✕</button>
+    </div>
+    <div class="p-6 space-y-4 text-xs">
+      <div id="bp-groups" class="space-y-3 max-h-72 overflow-y-auto"></div>
+      <div class="flex items-center justify-between border-t border-slate-200 pt-3 text-sm">
+        <span class="font-bold text-slate-700">Total Estimated Budget</span>
+        <strong id="bp-grand-total" class="text-blue-700 text-base"></strong>
+      </div>
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" onclick="closeBulkOrderPreview()" class="px-4 py-2 rounded-lg border border-slate-200 font-semibold">Cancel</button>
+        <button type="button" onclick="submitBulkOrderForm()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold">✓ Confirm &amp; Track Deliveries</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- CONTACT SUPPLIER FOR THIS RESTOCK MODAL -->
+<div id="contact-supplier-modal" class="fixed inset-0 bg-slate-900/50 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
+    <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+      <div>
+        <h3 class="font-extrabold text-slate-900">Contact Supplier to Restock</h3>
+        <p id="cs-sub" class="text-xs text-slate-500 mt-0.5">Call or text your supplier with this recommended order.</p>
+      </div>
+      <button type="button" onclick="closeContactSupplierModal()" class="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-semibold">✕</button>
+    </div>
+    <div class="p-6 space-y-4 text-xs">
+      <div class="p-4 rounded-xl bg-blue-50 border border-blue-200">
+        <div class="text-[10px] uppercase font-bold text-blue-700">Supplier Details</div>
+        <div id="cs-supplier" class="text-base font-extrabold text-slate-900 mt-0.5"></div>
+        <div id="cs-person" class="text-xs text-slate-700 mt-0.5"></div>
+        <div id="cs-number-row" class="mt-2.5 flex flex-wrap items-center gap-2"></div>
+        <div id="cs-demo-status" class="hidden mt-2.5 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold"></div>
+        <div id="cs-notes" class="text-[11px] text-slate-600 mt-2"></div>
+      </div>
+
+      <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+        <div class="text-[10px] uppercase font-bold text-slate-500">Recommended Order to Place</div>
+        <div id="cs-product" class="text-sm font-bold text-slate-900"></div>
+        <div class="flex justify-between pt-1">
+          <span class="text-slate-600">Suggested Quantity</span>
+          <strong id="cs-qty" class="text-blue-700 text-sm"></strong>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-600">Estimated Supplier Cost</span>
+          <strong id="cs-cost" class="text-slate-900"></strong>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-600">Expected Gross Profit</span>
+          <strong id="cs-profit" class="text-emerald-700"></strong>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-600">Expected Delivery Wait</span>
+          <strong id="cs-lead" class="text-slate-700"></strong>
+        </div>
+      </div>
+
+      <form method="post" class="flex justify-end gap-2 pt-1">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="generate_po" />
+        <input type="hidden" id="cs-product-id" name="product_ids" value="" />
+        <button type="button" onclick="closeContactSupplierModal()" class="px-4 py-2 rounded-lg border border-slate-200 font-semibold">Close</button>
+        <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold">✓ Order Placed — Track Delivery</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- DEMO CALL / SMS TOAST NOTIFICATION -->
+<div id="demo-contact-toast" class="fixed bottom-5 right-5 z-[60] hidden max-w-sm bg-slate-900 text-white rounded-2xl shadow-2xl border border-slate-700 px-4 py-3.5 text-xs">
+  <div class="flex items-start gap-3">
+    <span id="dct-icon" class="text-lg leading-none mt-0.5">📞</span>
+    <div class="flex-1 min-w-0">
+      <div id="dct-title" class="font-bold text-white"></div>
+      <div id="dct-body" class="text-slate-300 mt-0.5 leading-relaxed"></div>
+    </div>
+    <button type="button" onclick="hideDemoToast()" class="text-slate-400 hover:text-white font-bold">✕</button>
+  </div>
+</div>
+
+<!-- CONFIRM DELIVERED STOCKS MODAL (HANDLES FULL OR SHORT DELIVERY + COST UPDATE) -->
+<div id="receive-po-modal" class="fixed inset-0 bg-slate-900/50 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-xl w-full overflow-hidden">
+    <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+      <div>
+        <h3 id="recv-title" class="font-extrabold text-slate-900">Confirm Delivered Stocks</h3>
+        <p id="recv-sub" class="text-xs text-slate-500 mt-0.5">Verify the actual quantity delivered before adding to your inventory.</p>
+      </div>
+      <button type="button" onclick="closeReceiveModal()" class="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-semibold">✕</button>
+    </div>
+    <form method="post" class="p-6 space-y-4 text-xs">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="receive_po" />
+      <input type="hidden" id="recv-po-id" name="po_id" value="" />
+      <div class="overflow-x-auto border border-slate-200 rounded-xl">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-50 text-slate-500 uppercase text-[10px] border-b border-slate-200">
+            <tr>
+              <th class="px-3 py-2">Product</th>
+              <th class="px-3 py-2">Ordered</th>
+              <th class="px-3 py-2">Actually Received</th>
+              <th class="px-3 py-2">Cost Each (₱)</th>
+            </tr>
+          </thead>
+          <tbody id="recv-items-body" class="divide-y divide-slate-100"></tbody>
+        </table>
+      </div>
+      <div id="recv-discrepancy-box" class="hidden p-4 rounded-xl bg-amber-50 border border-amber-300 space-y-3">
+        <div class="flex items-start gap-2">
+          <span class="text-base leading-none">⚠️</span>
+          <div>
+            <div class="font-extrabold text-amber-950">Delivery Discrepancy Report Will Be Issued</div>
+            <div id="recv-discrepancy-summary" class="text-[11px] text-amber-900 mt-0.5"></div>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[11px] font-bold text-amber-950 mb-1">Reason for Mismatch</label>
+            <select id="recv-discrepancy-reason" name="discrepancy_reason" class="w-full px-2.5 py-2 rounded-lg border border-amber-300 bg-white text-slate-800 text-xs font-semibold">
+              {% for val, lbl in discrepancy_reasons %}
+              <option value="{{ val }}">{{ lbl }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-amber-950 mb-1">Note for Supplier / Record (Optional)</label>
+            <input id="recv-discrepancy-notes" name="discrepancy_notes" type="text" maxlength="300" placeholder="e.g., Balance promised on Friday truck" class="w-full px-2.5 py-2 rounded-lg border border-amber-300 bg-white text-slate-800 text-xs" />
+          </div>
+        </div>
+      </div>
+      <p class="text-[11px] text-slate-500">Leave as-is if the full order arrived, or adjust any number if the supplier delivered less/more or changed their price.</p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="closeReceiveModal()" class="px-4 py-2 rounded-lg border border-slate-200 font-semibold">Cancel</button>
+        <button id="recv-submit-btn" type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold">✓ Confirm &amp; Add to Stock</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- RESOLVE DISCREPANCY REPORT MODAL -->
+<div id="resolve-report-modal" class="fixed inset-0 bg-slate-900/50 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
+    <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+      <div>
+        <h3 id="res-title" class="font-extrabold text-slate-900">Resolve Discrepancy Report</h3>
+        <p id="res-sub" class="text-xs text-slate-500 mt-0.5"></p>
+      </div>
+      <button type="button" onclick="closeResolveReportModal()" class="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-semibold">✕</button>
+    </div>
+    <form method="post" class="p-6 space-y-4 text-xs">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="resolve_discrepancy" />
+      <input type="hidden" id="res-report-id" name="report_id" value="" />
+      <div>
+        <label class="block font-semibold text-slate-700 mb-1.5">How was this discrepancy settled?</label>
+        <select id="res-type" name="resolution_type" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-semibold">
+          <option value="credited">Supplier refunded / credited the difference</option>
+          <option id="res-opt-balance" value="balance_delivered">Supplier delivered the missing balance (add remaining units to stock)</option>
+          <option value="accepted">Accepted adjusted delivery as final</option>
+        </select>
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-700 mb-1">Resolution Note (Optional)</label>
+        <input name="resolution_note" type="text" maxlength="250" placeholder="e.g., Deducted ₱435 from next invoice" class="w-full px-3 py-2 rounded-lg border border-slate-300" />
+      </div>
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" onclick="closeResolveReportModal()" class="px-4 py-2 rounded-lg border border-slate-200 font-semibold">Cancel</button>
+        <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold">✓ Mark Resolved</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const PO_RECEIVE_MAP = {{ po_receive_map_json|safe }};
+  const CONTACT_SUPPLIER_MAP = {{ contact_supplier_map_json|safe }};
+
+  let demoToastTimer = null;
+
+  function showDemoContactToast(mode, person, supplier, number, detailText) {
+    const toast = document.getElementById("demo-contact-toast");
+    const icon = document.getElementById("dct-icon");
+    const title = document.getElementById("dct-title");
+    const body = document.getElementById("dct-body");
+    const inlineStatus = document.getElementById("cs-demo-status");
+
+    if (mode === "sms") {
+      icon.textContent = "💬";
+      title.textContent = `SMS Sent to ${person || supplier}`;
+      body.textContent = `To ${number}: "${detailText}"`;
+      if (inlineStatus && !document.getElementById("contact-supplier-modal").classList.contains("hidden")) {
+        inlineStatus.textContent = `✓ SMS notification sent to ${person || supplier} (${number}). Click "Order Placed — Track Delivery" to save.`;
+        inlineStatus.classList.remove("hidden");
+      }
+    } else {
+      icon.textContent = "📞";
+      title.textContent = `Calling ${person || supplier}...`;
+      body.textContent = `Dialing ${number} (${supplier}) regarding ${detailText}.`;
+      if (inlineStatus && !document.getElementById("contact-supplier-modal").classList.contains("hidden")) {
+        inlineStatus.textContent = `✓ Call placed to ${person || supplier} (${number}). Click "Order Placed — Track Delivery" once confirmed.`;
+        inlineStatus.classList.remove("hidden");
+      }
+    }
+
+    toast.classList.remove("hidden");
+    if (demoToastTimer) clearTimeout(demoToastTimer);
+    demoToastTimer = setTimeout(hideDemoToast, 5000);
+  }
+
+  function hideDemoToast() {
+    const toast = document.getElementById("demo-contact-toast");
+    if (toast) toast.classList.add("hidden");
+  }
+
+  function openContactSupplierModal(prodId) {
+    const info = CONTACT_SUPPLIER_MAP[prodId];
+    if (!info) return;
+    document.getElementById("cs-product-id").value = info.product_id;
+    document.getElementById("cs-supplier").textContent = info.supplier_name;
+    document.getElementById("cs-person").textContent = info.contact_person ? `Contact Person: ${info.contact_person}` : "";
+    const inlineStatus = document.getElementById("cs-demo-status");
+    inlineStatus.classList.add("hidden");
+    inlineStatus.textContent = "";
+
+    const numRow = document.getElementById("cs-number-row");
+    numRow.innerHTML = "";
+    if (info.contact_number) {
+      const orderSummary = `+${info.recommended_qty} ${info.unit_label} of ${info.product_name}`;
+      const smsMsg = `Hi ${info.contact_person || info.supplier_name}, order from {{ store.name|escapejs }}: ${orderSummary}. Thank you!`;
+
+      const callBtn = document.createElement("button");
+      callBtn.type = "button";
+      callBtn.className = "px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold";
+      callBtn.textContent = `📞 Call ${info.contact_number}`;
+      callBtn.onclick = () => showDemoContactToast("call", info.contact_person, info.supplier_name, info.contact_number, orderSummary);
+
+      const smsBtn = document.createElement("button");
+      smsBtn.type = "button";
+      smsBtn.className = "px-3 py-1.5 rounded-lg bg-white border border-blue-300 text-blue-700 hover:bg-blue-50 font-bold";
+      smsBtn.textContent = "💬 Send SMS";
+      smsBtn.onclick = () => showDemoContactToast("sms", info.contact_person, info.supplier_name, info.contact_number, smsMsg);
+
+      numRow.appendChild(callBtn);
+      numRow.appendChild(smsBtn);
+    } else {
+      numRow.innerHTML = `<span class="text-slate-500">No phone number saved yet — <a href="{% url 'suppliers' %}" class="text-blue-600 font-semibold underline">Add in My Suppliers</a></span>`;
+    }
+    document.getElementById("cs-notes").textContent = info.notes ? `Note: ${info.notes}` : "";
+    document.getElementById("cs-product").textContent = info.product_name;
+    document.getElementById("cs-qty").textContent = `+${info.recommended_qty} ${info.unit_label}`;
+    document.getElementById("cs-cost").textContent = `₱${info.est_order_cost}`;
+    document.getElementById("cs-profit").textContent = `+₱${info.est_order_profit}`;
+    document.getElementById("cs-lead").textContent = `${info.lead_time} ${info.lead_time === 1 ? "day" : "days"}`;
+    const m = document.getElementById("contact-supplier-modal");
+    m.classList.remove("hidden");
+    m.classList.add("flex");
+  }
+
+  function closeContactSupplierModal() {
+    const m = document.getElementById("contact-supplier-modal");
+    m.classList.add("hidden");
+    m.classList.remove("flex");
+  }
+
+  function applySupplierFilter(suppVal) {
+    const params = new URLSearchParams(window.location.search);
+    params.set("tab", "{{ active_tab }}");
+    if (suppVal === "ALL") {
+      params.delete("supplier");
+    } else {
+      params.set("supplier", suppVal);
+    }
+    window.location.href = "{% url 'replenishment' %}?" + params.toString();
+  }
+
+  function openBulkOrderPreview() {
+    const boxes = [...document.querySelectorAll('input[name="product_ids"]:checked')];
+    if (boxes.length === 0) {
+      alert("Please check at least one product to order.");
+      return;
+    }
+    const groups = {};
+    let grandTotal = 0;
+    boxes.forEach(cb => {
+      const info = CONTACT_SUPPLIER_MAP[cb.value];
+      if (!info) return;
+      const key = info.supplier_name;
+      if (!groups[key]) {
+        groups[key] = {
+          supplier_name: info.supplier_name,
+          contact_person: info.contact_person,
+          contact_number: info.contact_number,
+          subtotal: 0,
+          items: [],
+        };
+      }
+      groups[key].items.push(info);
+      groups[key].subtotal += info.est_order_cost_num || 0;
+      grandTotal += info.est_order_cost_num || 0;
+    });
+
+    const container = document.getElementById("bp-groups");
+    container.innerHTML = Object.values(groups).map(g => `
+      <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <div class="font-bold text-slate-900">${g.supplier_name}</div>
+            ${g.contact_number ? `<div class="text-[11px] text-blue-700 font-semibold">${g.contact_person ? g.contact_person + " • " : ""}📞 ${g.contact_number}</div>` : ""}
+          </div>
+          <span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-extrabold">₱${g.subtotal.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+        </div>
+        <div class="pt-1 border-t border-slate-200 space-y-1">
+          ${g.items.map(it => `<div class="flex justify-between"><span>${it.product_name}</span><strong class="text-blue-700">+${it.recommended_qty} ${it.unit_label}</strong></div>`).join("")}
+        </div>
+      </div>
+    `).join("");
+
+    document.getElementById("bp-grand-total").textContent = "₱" + grandTotal.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const m = document.getElementById("bulk-preview-modal");
+    m.classList.remove("hidden");
+    m.classList.add("flex");
+  }
+
+  function closeBulkOrderPreview() {
+    const m = document.getElementById("bulk-preview-modal");
+    m.classList.add("hidden");
+    m.classList.remove("flex");
+  }
+
+  function submitBulkOrderForm() {
+    document.getElementById("bulk-order-form").submit();
+  }
+
+  function recalcSelectedBudget() {
+    const countEl = document.getElementById("selected-items-count");
+    const totalEl = document.getElementById("selected-budget-total");
+    const revEl = document.getElementById("selected-revenue-total");
+    const profEl = document.getElementById("selected-profit-total");
+    const orderBtn = document.getElementById("btn-order-selected");
+    const boxes = [...document.querySelectorAll('input[name="product_ids"]:checked')];
+    let total = 0;
+    let totalRev = 0;
+    let totalProfit = 0;
+    boxes.forEach(cb => {
+      total += parseFloat(cb.dataset.estCost || "0");
+      totalRev += parseFloat(cb.dataset.estRev || "0");
+      totalProfit += parseFloat(cb.dataset.estProfit || "0");
+    });
+    if (countEl) countEl.textContent = boxes.length;
+    if (totalEl) totalEl.textContent = "₱" + total.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (revEl) revEl.textContent = "₱" + totalRev.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (profEl) profEl.textContent = "+₱" + totalProfit.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (orderBtn) {
+      orderBtn.textContent = `✓ Restock Selected (${boxes.length})`;
+      orderBtn.disabled = boxes.length === 0;
+    }
+  }
+
+  function toggleAllBuyBoxes(state) {
+    document.querySelectorAll('input[name="product_ids"]:not(:disabled)').forEach(cb => {
+      cb.checked = state;
+    });
+    recalcSelectedBudget();
+  }
+
+  function openReceiveModal(poId) {
+    const po = PO_RECEIVE_MAP[poId];
+    if (!po) return;
+    document.getElementById("recv-po-id").value = poId;
+    document.getElementById("recv-title").textContent = `Confirm Delivery — ${po.po_number}`;
+    document.getElementById("recv-sub").textContent = `Supplier: ${po.supplier_name}. Adjust counts only if short-delivered or price changed.`;
+    const tbody = document.getElementById("recv-items-body");
+    tbody.innerHTML = po.items.map(it => `
+      <tr>
+        <td class="px-3 py-2.5 font-semibold text-slate-900">${it.name}</td>
+        <td class="px-3 py-2.5 text-slate-500">${it.quantity_ordered} ${it.unit_label}</td>
+        <td class="px-3 py-2.5">
+          <input type="number" name="recv_qty_${it.item_id}" value="${it.quantity_ordered}" data-ordered="${it.quantity_ordered}" data-item-id="${it.item_id}" data-unit="${it.unit_label}" min="0" max="5000" oninput="checkReceiveDiscrepancy()" required class="recv-qty-input w-20 px-2 py-1 rounded-lg border border-emerald-300 font-bold text-emerald-700" />
+        </td>
+        <td class="px-3 py-2.5">
+          <input type="number" id="recv-cost-${it.item_id}" name="recv_cost_${it.item_id}" value="${it.unit_cost}" step="0.01" min="0.01" max="50000" oninput="checkReceiveDiscrepancy()" required class="w-24 px-2 py-1 rounded-lg border border-slate-300" />
+        </td>
+      </tr>
+    `).join("");
+    document.getElementById("recv-discrepancy-notes").value = "";
+    checkReceiveDiscrepancy();
+    const m = document.getElementById("receive-po-modal");
+    m.classList.remove("hidden");
+    m.classList.add("flex");
+  }
+
+  function checkReceiveDiscrepancy() {
+    const inputs = [...document.querySelectorAll(".recv-qty-input")];
+    let hasMismatch = false;
+    let totalDiffQty = 0;
+    let totalDiffPeso = 0;
+    const parts = [];
+
+    inputs.forEach(inp => {
+      const ordered = parseInt(inp.dataset.ordered || "0", 10);
+      const received = parseInt(inp.value || "0", 10);
+      const costInp = document.getElementById("recv-cost-" + inp.dataset.itemId);
+      const cost = parseFloat(costInp ? costInp.value : "0") || 0;
+      const diff = (isNaN(received) ? ordered : received) - ordered;
+      if (diff !== 0) {
+        hasMismatch = true;
+        totalDiffQty += diff;
+        totalDiffPeso += diff * cost;
+        const unit = inp.dataset.unit || "units";
+        parts.push(diff < 0 ? `${Math.abs(diff)} ${unit} short` : `+${diff} ${unit} extra`);
+        inp.classList.remove("border-emerald-300", "text-emerald-700");
+        inp.classList.add("border-amber-400", "bg-amber-50", "text-amber-900");
+      } else {
+        inp.classList.remove("border-amber-400", "bg-amber-50", "text-amber-900");
+        inp.classList.add("border-emerald-300", "text-emerald-700");
+      }
+    });
+
+    const box = document.getElementById("recv-discrepancy-box");
+    const summaryEl = document.getElementById("recv-discrepancy-summary");
+    const reasonSel = document.getElementById("recv-discrepancy-reason");
+    const submitBtn = document.getElementById("recv-submit-btn");
+
+    if (hasMismatch) {
+      box.classList.remove("hidden");
+      const pesoAbs = Math.abs(totalDiffPeso).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      summaryEl.textContent = `${parts.join(", ")} (₱${pesoAbs} difference). A printable report will be saved automatically.`;
+      if (totalDiffQty > 0 && reasonSel.value === "SHORT_DELIVERY") {
+        reasonSel.value = "OVER_DELIVERY";
+      } else if (totalDiffQty < 0 && reasonSel.value === "OVER_DELIVERY") {
+        reasonSel.value = "SHORT_DELIVERY";
+      }
+      submitBtn.textContent = "⚠ Confirm & Issue Discrepancy Report";
+      submitBtn.className = "px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold";
+    } else {
+      box.classList.add("hidden");
+      submitBtn.textContent = "✓ Confirm & Add to Stock";
+      submitBtn.className = "px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold";
+    }
+  }
+
+  function closeReceiveModal() {
+    const m = document.getElementById("receive-po-modal");
+    m.classList.add("hidden");
+    m.classList.remove("flex");
+  }
+
+  function openResolveReportModal(reportId, reportNum, poNum, supplierName, varianceQty, varianceValue) {
+    document.getElementById("res-report-id").value = reportId;
+    document.getElementById("res-title").textContent = `Resolve ${reportNum}`;
+    const absVal = Math.abs(parseFloat(varianceValue || "0")).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const sign = varianceQty > 0 ? "+" : "";
+    document.getElementById("res-sub").textContent = `${poNum} • ${supplierName} (${sign}${varianceQty} units • ₱${absVal} diff)`;
+    const balOpt = document.getElementById("res-opt-balance");
+    if (balOpt) {
+      balOpt.hidden = varianceQty >= 0;
+    }
+    document.getElementById("res-type").value = "credited";
+    const m = document.getElementById("resolve-report-modal");
+    m.classList.remove("hidden");
+    m.classList.add("flex");
+  }
+
+  function closeResolveReportModal() {
+    const m = document.getElementById("resolve-report-modal");
+    m.classList.add("hidden");
+    m.classList.remove("flex");
+  }
+
+  function handleRulesCovChange() {
+    const sel = document.getElementById("rules-cov-select");
+    const wrap = document.getElementById("rules-cov-custom-wrap");
+    const inp = document.getElementById("rules-cov-custom");
+    if (sel.value === "__custom__") {
+      wrap.classList.remove("hidden");
+      inp.required = true;
+      setTimeout(() => inp.focus(), 30);
+    } else {
+      wrap.classList.add("hidden");
+      inp.required = false;
+      inp.value = sel.value;
+    }
+    syncRulesCovValue();
+  }
+
+  function syncRulesCovValue() {
+    const sel = document.getElementById("rules-cov-select");
+    const inp = document.getElementById("rules-cov-custom");
+    document.getElementById("rules-cov-val").value = sel.value === "__custom__" ? inp.value : sel.value;
+  }
+
+  function toggleRestockRules() {
+    const panel = document.getElementById("restock-rules-panel");
+    const btn = document.getElementById("btn-adjust-rules");
+    if (!panel) return;
+    const isNowHidden = panel.classList.toggle("hidden");
+    if (btn) {
+      btn.classList.toggle("bg-slate-900", !isNowHidden);
+      btn.classList.toggle("text-white", !isNowHidden);
+      btn.classList.toggle("text-slate-700", isNowHidden);
+    }
+    if (!isNowHidden) {
+      panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }
+</script>
+{% endblock %}

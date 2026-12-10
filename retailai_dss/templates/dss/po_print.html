@@ -1,0 +1,79 @@
+{% load humanize %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>{{ po.po_number }} — Supplier Restock Order</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>@media print { .no-print { display: none !important; } }</style>
+</head>
+<body class="bg-slate-100 p-8 text-slate-900">
+  <div class="max-w-3xl mx-auto bg-white rounded-2xl border border-slate-200 p-10 shadow">
+    <div class="flex justify-between items-start border-b-2 border-slate-900 pb-5 mb-5">
+      <div>
+        <h1 class="text-xl font-extrabold">{{ store.name }} — Supplier Restock Order</h1>
+        <p class="text-xs text-slate-600">{{ store.location }}</p>
+        <p class="text-xs text-slate-600">Owner: {{ store.owner_name }}</p>
+      </div>
+      <div class="text-right">
+        <div class="text-lg font-extrabold text-blue-700">{{ po.po_number }}</div>
+        <div class="text-xs text-slate-600">Date: {{ po.order_date }}</div>
+      </div>
+    </div>
+
+    {% if po.supplier_name or po.supplier %}
+    <div class="mb-5 p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div>
+        <div class="text-[10px] uppercase font-bold text-slate-500">Supplier / Wholesaler</div>
+        <div class="text-sm font-extrabold text-slate-900">{{ po.supplier_name|default:po.supplier.name }}</div>
+        {% if po.supplier and po.supplier.notes %}<div class="text-slate-500 mt-0.5">{{ po.supplier.notes }}</div>{% endif %}
+      </div>
+      {% if po.supplier and po.supplier.contact_number %}
+      <div class="text-right">
+        <div class="font-bold text-slate-800">{{ po.supplier.contact_person|default:"Supplier Contact" }}</div>
+        <div class="text-blue-700 font-bold">{{ po.supplier.contact_number }}</div>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <table class="w-full text-left text-xs border border-slate-200">
+      <thead class="bg-slate-100 uppercase text-[11px] border-b border-slate-200">
+        <tr>
+          <th class="px-4 py-2.5">Item Code</th>
+          <th class="px-4 py-2.5">Product Name</th>
+          <th class="px-4 py-2.5">Qty to Buy</th>
+          <th class="px-4 py-2.5">Cost Each</th>
+          <th class="px-4 py-2.5">Subtotal</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-200">
+        {% for item in po.items.all %}
+        <tr>
+          <td class="px-4 py-2.5 font-mono">{{ item.product.sku }}</td>
+          <td class="px-4 py-2.5 font-semibold">{{ item.product.name }}</td>
+          <td class="px-4 py-2.5 font-bold">{{ item.quantity_ordered }} {{ item.product.unit_label }}</td>
+          <td class="px-4 py-2.5">₱{{ item.unit_cost|floatformat:2|intcomma }}</td>
+          <td class="px-4 py-2.5 font-bold">₱{{ item.subtotal|floatformat:2|intcomma }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="text-right mt-6 text-base font-extrabold">
+      Estimated Total Budget: <span class="text-blue-700">₱{{ po.total_estimated_cost|floatformat:2|intcomma }}</span>
+    </div>
+
+    <div class="mt-8 flex justify-end gap-3 no-print">
+      <button type="button" onclick="goBackOrClose()" class="px-4 py-2 rounded-lg border border-slate-300 text-xs font-semibold">Back / Close</button>
+      <button type="button" onclick="window.print()" class="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-bold">Print Order Slip</button>
+    </div>
+  </div>
+  <script>
+    function goBackOrClose() {
+      window.close();
+      setTimeout(() => { window.location.href = "{% url 'replenishment' %}"; }, 150);
+    }
+  </script>
+</body>
+</html>

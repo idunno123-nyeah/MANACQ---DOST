@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RetailAI DSS — Sales Pattern Analysis & Inventory Replenishment System</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+  <!-- =================================================================
+       AUTHORIZED PERSONNEL SIGN-IN SCREEN
+  ================================================================= -->
+  <section id="auth-screen" class="auth-screen">
+    <div class="auth-left">
+      <div class="auth-brand">
+        <div class="auth-brand-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/>
+          </svg>
+        </div>
+        <div>
+          <strong style="font-size:17px; display:block;">RetailAI DSS</strong>
+          <span style="font-size:12px; color:#94A3B8;">Decision Support System for Small Retail Enterprises</span>
+        </div>
+      </div>
+
+      <div class="auth-hero">
+        <h1>Smart, Explainable Inventory Replenishment for Your Store.</h1>
+        <p>Turn daily sales records into clear restocking decisions using moving-average demand forecasting, demand-trend detection, ABC Pareto ranking, and dynamic reorder-point alerts.</p>
+        <div class="auth-feature-list">
+          <div class="auth-feature-item"><span class="auth-feature-dot"></span><span><strong>Sales Data Management:</strong> Daily sales tally, manual entry &amp; historical CSV import</span></div>
+          <div class="auth-feature-item"><span class="auth-feature-dot"></span><span><strong>Sales Patterns &amp; Demand Trends:</strong> Identify frequently purchased items &amp; demand shifts</span></div>
+          <div class="auth-feature-item"><span class="auth-feature-dot"></span><span><strong>AI Replenishment &amp; Low-Stock Alerts:</strong> Data-driven restocking without needing a POS</span></div>
+        </div>
+      </div>
+
+      <div style="font-size:12px; color:#94A3B8;">
+        CHMSU–Talisay CCS • Victorias City MSME Retail Pilot • DOST ICT R&amp;D
+      </div>
+    </div>
+
+    <div class="auth-right">
+      <div class="auth-card">
+        <h2>Sign in to Store Console</h2>
+        <p class="auth-sub">Authorized store personnel portal. Select a demo role or enter your store credentials.</p>
+
+        <div class="role-pills">
+          <button type="button" class="role-pill active" data-role="Business Owner" onclick="selectLoginRole('Business Owner', this)">Business Owner / Manager</button>
+          <button type="button" class="role-pill" data-role="Authorized Staff" onclick="selectLoginRole('Authorized Staff', this)">Authorized Store Staff</button>
+        </div>
+
+        <form id="login-form" onsubmit="handleLogin(event)">
+          <div class="field">
+            <label for="login-store">Assigned Retail Enterprise</label>
+            <select id="login-store" class="select">
+              <option value="aling-nena">Aling Nena's Mini-Grocery (Victorias Public Market)</option>
+              <option value="mendoza">Mendoza Sari-Sari &amp; Variety Store (Brgy. IV)</option>
+              <option value="kuya-boy">Kuya Boy Neighborhood Mart (Daan Banwa)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="login-email">Staff Username / Email</label>
+            <input id="login-email" type="email" class="input" value="owner@alingnenastore.ph" required />
+          </div>
+          <div class="field">
+            <label for="login-password">Password</label>
+            <input id="login-password" type="password" class="input" value="retailai2026" required />
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%; padding:11px; margin-top:4px;">
+            Sign In to RetailAI DSS →
+          </button>
+        </form>
+        <p style="font-size:11px; color:var(--text-muted); text-align:center; margin-top:16px;">
+          Local browser database active • Changes persist automatically in your browser
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- =================================================================
+       MAIN APPLICATION SHELL
+  ================================================================= -->
+  <div id="app-shell" class="app-shell hidden">
+
+    <!-- SIDEBAR NAVIGATION -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <div class="logo-mark">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/>
+          </svg>
+        </div>
+        <div class="logo-text">
+          <strong>RetailAI DSS</strong>
+          <span>Inventory Intelligence v1.0</span>
+        </div>
+      </div>
+
+      <div class="sidebar-store-switcher">
+        <div class="sidebar-store-label">Active Retail Store</div>
+        <select id="sidebar-store-select" class="sidebar-store-select" onchange="switchStore(this.value)">
+          <option value="aling-nena">Aling Nena's Mini-Grocery</option>
+          <option value="mendoza">Mendoza Sari-Sari Store</option>
+          <option value="kuya-boy">Kuya Boy Neighborhood Mart</option>
+        </select>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="nav-group-label">Operations</div>
+        <button class="nav-item active" data-page="dashboard" onclick="navigateTo('dashboard')">
+          <span class="nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+            <span>Dashboard</span>
+          </span>
+        </button>
+
+        <button class="nav-item" data-page="sales" onclick="navigateTo('sales')">
+          <span class="nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+            <span>Sales Data Management</span>
+          </span>
+          <span id="nav-sales-count" class="nav-counter">0</span>
+        </button>
+
+        <button class="nav-item" data-page="inventory" onclick="navigateTo('inventory')">
+          <span class="nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7.5 4.27 9 5.15"/><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+            <span>Inventory Monitoring</span>
+          </span>
+          <span id="nav-sku-count" class="nav-counter">0</span>
+        </button>
+
+        <div class="nav-group-label">AI Analytics &amp; Alerts</div>
+        <button class="nav-item" data-page="analytics" onclick="navigateTo('analytics')">
+          <span class="nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+            <span>Patterns &amp; Demand Trends</span>
+          </span>
+        </button>
+
+        <button class="nav-item" data-page="notifications" onclick="navigateTo('notifications')">
+          <span class="nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span>Low-Stock Notifications</span>
+          </span>
+          <span id="nav-notif-count" class="nav-counter danger">0</span>
+        </button>
+
+        <button class="nav-item" data-page="replenishment" onclick="navigateTo('replenishment')">
+          <span class="nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a10 10 0 1 0 10 10H12V2z"/><path d="M21.2 8A10 10 0 0 0 16 2.8"/></svg>
+            <span>AI Replenishment</span>
+          </span>
+          <span id="nav-alert-count" class="nav-counter">0</span>
+        </button>
+
+        <div class="nav-group-label">System</div>
+        <button class="nav-item" data-page="settings" onclick="navigateTo('settings')">
+          <span class="nav-item-left">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>Settings &amp; Pilot Data</span>
+          </span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-chip">
+          <div id="user-avatar" class="user-avatar">SO</div>
+          <div class="user-meta">
+            <strong id="user-display-name">Store Owner</strong>
+            <span id="user-display-role">Authorized Admin</span>
+          </div>
+        </div>
+        <button class="icon-btn-dark" title="Sign Out" onclick="handleLogout()">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT WRAPPER -->
+    <div class="main-wrapper">
+      <!-- TOP HEADER BAR -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="mobile-menu-btn" onclick="document.getElementById('sidebar').classList.toggle('mobile-open')">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div class="page-breadcrumb">
+            <h2 id="topbar-title">Executive Dashboard</h2>
+            <span id="topbar-subtitle">Real-time sales velocity, stock health, and AI restock priorities</span>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="global-search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input id="global-search-input" type="text" placeholder="Quick find SKU or product..." oninput="handleGlobalSearch(this.value)" />
+          </div>
+
+          <div class="notif-wrapper">
+            <button class="icon-btn" title="Low-Stock Alerts" onclick="toggleNotifications()">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              <span id="topbar-notif-badge" class="notif-dot">0</span>
+            </button>
+            <div id="notif-popover" class="notif-popover">
+              <div class="notif-popover-header">
+                <span>Low-Stock &amp; ROP Notifications</span>
+                <button class="btn btn-soft btn-sm" onclick="toggleNotifications(); navigateTo('replenishment');">View All</button>
+              </div>
+              <div id="notif-list" class="notif-list"></div>
+            </div>
+          </div>
+
+          <button class="btn btn-primary" onclick="openQuickSaleModal()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span>Record Sale</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- WORKSPACE PAGES -->
+      <main class="workspace">
+
+        <!-- =========================================================
+             PAGE 1: EXECUTIVE DASHBOARD
+        ========================================================= -->
+        <section id="page-dashboard" class="module-page active">
+          <div class="kpi-grid" id="dash-kpis"></div>
+
+          <div class="grid-2-1">
+            <!-- Sales Velocity & Moving Average Chart -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Sales Pattern &amp; Moving-Average Demand</h3>
+                  <p id="dash-chart-sub">Daily units sold vs. interpretable moving-average trend &amp; ROP trigger</p>
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <select id="dash-chart-sku" class="select" style="padding:6px 10px; font-size:12px;" onchange="renderDashboardChart()"></select>
+                  <select id="dash-chart-window" class="select" style="padding:6px 10px; font-size:12px;" onchange="renderDashboardChart()">
+                    <option value="7">7-Day MA</option>
+                    <option value="3">3-Day MA</option>
+                    <option value="14">14-Day MA</option>
+                  </select>
+                </div>
+              </div>
+              <div class="card-body">
+                <div class="chart-wrap">
+                  <div id="dash-chart-svg"></div>
+                  <div id="dash-chart-tooltip" class="chart-tooltip"></div>
+                </div>
+                <div style="display:flex; justify-content:space-between; margin-top:12px; font-size:12px; color:var(--text-muted); flex-wrap:wrap; gap:10px;">
+                  <span><strong style="color:#3B82F6;">■</strong> Actual Daily Sales</span>
+                  <span><strong style="color:#059669;">●</strong> Moving-Average Forecast</span>
+                  <span><strong style="color:#D97706;">---</strong> Reorder Point (ROP)</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Dynamic ABC Pareto Summary -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>ABC Product Classification</h3>
+                  <p>Dynamically ranked by cumulative sales share</p>
+                </div>
+                <button class="btn btn-outline btn-sm" onclick="navigateTo('analytics')">Full Analytics</button>
+              </div>
+              <div class="card-body" id="dash-abc-summary"></div>
+            </div>
+          </div>
+
+          <div class="grid-2-1">
+            <!-- Priority AI Restock Queue -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Priority AI Replenishment Queue</h3>
+                  <p>Items currently at or below their dynamic Reorder Point (ROP)</p>
+                </div>
+                <button class="btn btn-soft btn-sm" onclick="navigateTo('replenishment')">Open AI Engine →</button>
+              </div>
+              <div class="table-scroll">
+                <table class="sys-table">
+                  <thead>
+                    <tr>
+                      <th>Product</th>
+                      <th>ABC</th>
+                      <th>On Hand / ROP</th>
+                      <th>AI Restock Qty</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dash-urgent-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Recent Sales Ledger -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Recent Store Activity</h3>
+                  <p>Latest sales &amp; inventory restock entries</p>
+                </div>
+                <button class="btn btn-outline btn-sm" onclick="navigateTo('sales')">All Sales</button>
+              </div>
+              <div class="card-body" id="dash-activity-feed" style="display:flex; flex-direction:column; gap:12px;"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =========================================================
+             PAGE 2: SALES DATA MANAGEMENT (MANUAL POS + REAL CSV)
+        ========================================================= -->
+        <section id="page-sales" class="module-page">
+          <div class="grid-2">
+            <!-- Manual Daily Sales Encoding Panel -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>End-of-Day Sales Encoding (Manual Entry)</h3>
+                  <p>Enter daily units sold from your store tally sheet — automatically deducts stock and updates demand averages</p>
+                </div>
+              </div>
+              <div class="card-body">
+                <form id="manual-sale-form" onsubmit="submitManualSale(event)">
+                  <div class="grid-2" style="gap:12px;">
+                    <div class="field">
+                      <label for="sale-sku">Product SKU</label>
+                      <select id="sale-sku" class="select" required onchange="updateSalePreview()"></select>
+                    </div>
+                    <div class="field">
+                      <label for="sale-date">Sales Date</label>
+                      <input id="sale-date" type="date" class="input" required />
+                    </div>
+                  </div>
+                  <div class="grid-2" style="gap:12px;">
+                    <div class="field">
+                      <label for="sale-qty">Total Units Sold</label>
+                      <input id="sale-qty" type="number" class="input" min="1" value="4" required oninput="updateSalePreview()" />
+                    </div>
+                    <div class="field">
+                      <label>Computed Sales Total</label>
+                      <input id="sale-total-preview" type="text" class="input" readonly style="background:var(--bg-subtle); font-weight:700;" />
+                    </div>
+                  </div>
+                  <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px;">
+                    <span id="sale-stock-hint" style="font-size:12px; color:var(--text-muted);"></span>
+                    <button type="submit" class="btn btn-primary">Save Sales Record</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+
+            <!-- Real CSV Import Panel -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Historical Sales CSV Import &amp; Export</h3>
+                  <p>Upload historical sales CSV files (`date,sku,quantity`) exported from Excel or an existing register</p>
+                </div>
+                <button class="btn btn-outline btn-sm" onclick="downloadSampleCsv()">↓ Sample CSV</button>
+              </div>
+              <div class="card-body">
+                <div id="csv-dropzone" class="csv-dropzone" onclick="document.getElementById('csv-file-input').click()">
+                  <input id="csv-file-input" type="file" accept=".csv,text/csv" style="display:none;" onchange="handleCsvFileSelect(event)" />
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2" style="margin-bottom:8px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                  <div style="font-weight:700; font-size:13px; color:var(--text-primary);">Click to upload CSV file or drag &amp; drop here</div>
+                  <div style="font-size:12px; color:var(--text-muted); margin-top:3px;">Format: <code>date,sku,quantity</code> (e.g., 2026-12-03,SKU-101,12)</div>
+                </div>
+
+                <div style="display:flex; gap:10px; margin-top:14px; flex-wrap:wrap;">
+                  <button class="btn btn-soft btn-sm" onclick="importSampleBatchSales()">+ Import Daily Closing Batch (6 Items)</button>
+                  <button class="btn btn-outline btn-sm" onclick="exportSalesLedgerCsv()">↑ Export Sales History (.csv)</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Multi-Item Daily Tally Sheet (No POS Needed) -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Quick End-of-Day Multi-Item Sales Tally</h3>
+                <p>No POS required — type how many units of each product sold today and save the entire day's sales in one click</p>
+              </div>
+              <div style="display:flex; gap:8px; align-items:center;">
+                <input id="tally-date" type="date" class="input" style="padding:6px 10px; font-size:12px;" />
+                <button class="btn btn-emerald btn-sm" onclick="submitDailyTally()">✓ Save Daily Tally</button>
+              </div>
+            </div>
+            <div class="table-scroll">
+              <table class="sys-table">
+                <thead>
+                  <tr>
+                    <th>Product &amp; SKU</th>
+                    <th>Current Stock</th>
+                    <th>Selling Price</th>
+                    <th style="width:160px;">Units Sold Today</th>
+                  </tr>
+                </thead>
+                <tbody id="daily-tally-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Sales Transactions Ledger -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Sales Transaction Ledger</h3>
+                <p id="sales-ledger-summary">Showing all recorded historical &amp; daily store transactions</p>
+              </div>
+              <div style="display:flex; gap:8px;">
+                <input id="sales-search" type="text" class="input" placeholder="Filter by SKU, product, or date..." oninput="renderSalesPage()" style="width:240px; padding:7px 11px;" />
+              </div>
+            </div>
+            <div class="table-scroll">
+              <table class="sys-table">
+                <thead>
+                  <tr>
+                    <th>Txn ID</th>
+                    <th>Date</th>
+                    <th>Product &amp; SKU</th>
+                    <th>Qty Sold</th>
+                    <th>Unit Price</th>
+                    <th>Total Amount</th>
+                    <th>Source</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="sales-ledger-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- =========================================================
+             PAGE 3: PRODUCT & INVENTORY MONITORING (FULL CRUD)
+        ========================================================= -->
+        <section id="page-inventory" class="module-page">
+          <div class="kpi-grid" id="inv-kpis"></div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Product Catalog &amp; Live Stock Monitoring</h3>
+                <p>Manage SKUs, unit costs, supplier lead times, and real-time stock status</p>
+              </div>
+              <div style="display:flex; gap:10px;">
+                <button class="btn btn-outline" onclick="exportInventoryCsv()">↑ Export Inventory CSV</button>
+                <button class="btn btn-primary" onclick="openProductModal()">+ Add New Product</button>
+              </div>
+            </div>
+
+            <div class="table-toolbar">
+              <div class="filter-pills" id="inv-filter-pills">
+                <button class="pill active" onclick="setInventoryFilter('ALL', this)">All Products</button>
+                <button class="pill" onclick="setInventoryFilter('A', this)">Tier A</button>
+                <button class="pill" onclick="setInventoryFilter('B', this)">Tier B</button>
+                <button class="pill" onclick="setInventoryFilter('C', this)">Tier C</button>
+                <button class="pill" onclick="setInventoryFilter('LOW', this)">Below ROP</button>
+                <button class="pill" onclick="setInventoryFilter('OVERSTOCK', this)">Slow / Overstock</button>
+              </div>
+              <div style="display:flex; gap:8px;">
+                <select id="inv-cat-filter" class="select" style="padding:6px 10px; font-size:12px;" onchange="renderInventoryPage()">
+                  <option value="ALL">All Categories</option>
+                </select>
+                <input id="inv-search" type="text" class="input" placeholder="Search SKU or name..." style="padding:6px 11px; width:210px;" oninput="renderInventoryPage()" />
+              </div>
+            </div>
+
+            <div class="table-scroll">
+              <table class="sys-table">
+                <thead>
+                  <tr>
+                    <th>SKU &amp; Product Name</th>
+                    <th>Category</th>
+                    <th>ABC Tier</th>
+                    <th>Stock Level &amp; ROP</th>
+                    <th>Unit Cost / Price</th>
+                    <th>Lead Time</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="inventory-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- =========================================================
+             PAGE 4: SALES PATTERNS, DEMAND TRENDS & ABC ANALYTICS
+        ========================================================= -->
+        <section id="page-analytics" class="module-page">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Interactive Sales-Pattern &amp; Moving-Average Trend Explorer</h3>
+                <p>Compare daily sales volume against configurable moving-average windows and ROP thresholds</p>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <select id="ana-sku-select" class="select" style="padding:7px 10px; font-size:12px;" onchange="renderAnalyticsPage()"></select>
+                <select id="ana-window-select" class="select" style="padding:7px 10px; font-size:12px;" onchange="renderAnalyticsPage()">
+                  <option value="7">7-Day Moving Average</option>
+                  <option value="3">3-Day Moving Average</option>
+                  <option value="14">14-Day Moving Average</option>
+                </select>
+              </div>
+            </div>
+            <div class="card-body">
+              <div class="chart-wrap">
+                <div id="ana-chart-svg"></div>
+                <div id="ana-chart-tooltip" class="chart-tooltip"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <!-- Frequently Purchased Products Ranking -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Frequently Purchased Products (Product Movement)</h3>
+                  <p>Helps business owners identify top-selling items and movement speed</p>
+                </div>
+              </div>
+              <div class="card-body" id="ana-frequent-list"></div>
+            </div>
+
+            <!-- ABC Pareto Breakdown -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>ABC / Pareto Revenue Contribution Matrix</h3>
+                  <p>Live classification recalculated from store sales revenue</p>
+                </div>
+              </div>
+              <div class="card-body" id="ana-abc-matrix"></div>
+            </div>
+          </div>
+
+          <!-- Category Sales Breakdown -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Sales Revenue by Product Category</h3>
+                <p>Top-performing merchandise categories across recent history</p>
+              </div>
+            </div>
+            <div class="card-body" id="ana-category-bars"></div>
+          </div>
+
+          <!-- Demand Trend Classification Table -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>SKU Demand-Trend Detection Table</h3>
+                <p>Compares recent 7-day moving average against prior baseline to classify Rising, Stable, or Declining demand</p>
+              </div>
+            </div>
+            <div class="table-scroll">
+              <table class="sys-table">
+                <thead>
+                  <tr>
+                    <th>Product SKU</th>
+                    <th>ABC Tier</th>
+                    <th>30D Units Sold</th>
+                    <th>Revenue Share</th>
+                    <th>Recent MA / Day</th>
+                    <th>Trend Velocity</th>
+                    <th>14-Day Sparkline</th>
+                  </tr>
+                </thead>
+                <tbody id="ana-trend-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- =========================================================
+             PAGE 4B: DEDICATED LOW-STOCK NOTIFICATIONS CENTER
+        ========================================================= -->
+        <section id="page-notifications" class="module-page">
+          <div class="kpi-grid" id="notif-kpis"></div>
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Active Low-Stock &amp; Stock-Movement Notifications</h3>
+                <p>Automated warnings triggered whenever product stock drops to or below its computed Reorder Point (ROP)</p>
+              </div>
+              <button class="btn btn-primary btn-sm" onclick="navigateTo('replenishment')">Go to AI Replenishment →</button>
+            </div>
+            <div class="card-body" id="notif-page-list" style="display:flex; flex-direction:column; gap:12px;"></div>
+          </div>
+        </section>
+
+        <!-- =========================================================
+             PAGE 5: EXPLAINABLE AI REPLENISHMENT, ALERTS & PURCHASE ORDERS
+        ========================================================= -->
+        <section id="page-replenishment" class="module-page">
+          <!-- Configurable AI Parameters Bar -->
+          <div class="ai-params-bar">
+            <div>
+              <div style="font-size:11px; font-weight:700; color:#38BDF8; text-transform:uppercase; letter-spacing:0.05em;">Interpretable AI Analytics Engine</div>
+              <div style="font-size:16px; font-weight:800; margin-top:2px;">ROP = (Moving-Avg Demand × Lead Time) + Safety Stock</div>
+              <div style="font-size:12px; color:#94A3B8; margin-top:2px;">Adjust model parameters below to immediately recompute restock triggers across all SKUs</div>
+            </div>
+            <div class="ai-param-controls">
+              <div class="ai-param-group">
+                <label for="ai-ma-window">MA Window</label>
+                <select id="ai-ma-window" onchange="updateAiConfig()">
+                  <option value="7">7 Days (Default)</option>
+                  <option value="14">14 Days (Smoothed)</option>
+                  <option value="3">3 Days (Reactive)</option>
+                </select>
+              </div>
+              <div class="ai-param-group">
+                <label for="ai-service-level">Service Level (Safety)</label>
+                <select id="ai-service-level" onchange="updateAiConfig()">
+                  <option value="1.28">90% (Standard)</option>
+                  <option value="1.65" selected>95% (Recommended)</option>
+                  <option value="2.05">98% (High Buffer)</option>
+                </select>
+              </div>
+              <div class="ai-param-group">
+                <label for="ai-coverage-days">Restock Cycle Target</label>
+                <select id="ai-coverage-days" onchange="updateAiConfig()">
+                  <option value="7">7 Days Supply</option>
+                  <option value="10">10 Days Supply</option>
+                  <option value="14">14 Days Supply</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Subtabs: Recommendations vs Purchase Orders -->
+          <div class="subtabs">
+            <button id="subtab-rec" class="subtab active" onclick="switchReplenishTab('recommendations')">AI Restock Recommendations &amp; Alerts</button>
+            <button id="subtab-po" class="subtab" onclick="switchReplenishTab('pos')">Purchase Orders &amp; Receiving (<span id="po-count-badge">0</span>)</button>
+          </div>
+
+          <!-- TAB A: AI RECOMMENDATIONS -->
+          <div id="rep-tab-recommendations" class="card">
+            <div class="card-header">
+              <div>
+                <h3>Explainable Inventory Replenishment Recommendations</h3>
+                <p>Select products to bundle into a printable supplier Purchase Order (PO), or click Inspect to view exact AI calculations</p>
+              </div>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <button class="btn btn-outline btn-sm" onclick="selectAllRecommended()">Select All Needed</button>
+                <button class="btn btn-emerald" onclick="createPurchaseOrderFromSelected()">
+                  + Generate Restock Purchase Order
+                </button>
+              </div>
+            </div>
+
+            <div class="table-scroll">
+              <table class="sys-table">
+                <thead>
+                  <tr>
+                    <th style="width:36px;"><input type="checkbox" id="check-all-rec" onchange="toggleAllRecCheckboxes(this.checked)" /></th>
+                    <th>Product &amp; ABC Tier</th>
+                    <th>Stock vs. ROP</th>
+                    <th>Days Left</th>
+                    <th>AI Order Qty &amp; Est. Cost</th>
+                    <th>Explainable AI Reasoning</th>
+                    <th>Inspect / Action</th>
+                  </tr>
+                </thead>
+                <tbody id="rep-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- TAB B: PURCHASE ORDERS WORKFLOW -->
+          <div id="rep-tab-pos" class="card" style="display:none;">
+            <div class="card-header">
+              <div>
+                <h3>Generated Restock Purchase Orders (POs)</h3>
+                <p>Mark a Purchase Order as received when supplier delivery arrives to automatically update store inventory</p>
+              </div>
+            </div>
+            <div class="table-scroll">
+              <table class="sys-table">
+                <thead>
+                  <tr>
+                    <th>PO Number</th>
+                    <th>Created Date</th>
+                    <th>Items Included</th>
+                    <th>Total Est. Cost</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="po-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- =========================================================
+             PAGE 6: SYSTEM SETTINGS, DATA MANAGEMENT & PILOT FEEDBACK
+        ========================================================= -->
+        <section id="page-settings" class="module-page">
+          <div class="grid-2">
+            <!-- Store Profile Settings -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Store Profile &amp; Notification Settings</h3>
+                  <p>Configure store details and default replenishment alert thresholds</p>
+                </div>
+              </div>
+              <div class="card-body">
+                <form onsubmit="saveStoreSettings(event)">
+                  <div class="field">
+                    <label for="set-store-name">Enterprise / Store Name</label>
+                    <input id="set-store-name" type="text" class="input" required />
+                  </div>
+                  <div class="field">
+                    <label for="set-store-loc">Store Location</label>
+                    <input id="set-store-loc" type="text" class="input" required />
+                  </div>
+                  <div class="field">
+                    <label for="set-owner-name">Authorized Store Owner / Operator</label>
+                    <input id="set-owner-name" type="text" class="input" required />
+                  </div>
+                  <button type="submit" class="btn btn-primary">Save Store Profile</button>
+                </form>
+              </div>
+            </div>
+
+            <!-- Database & Backup Management -->
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <h3>Local Database &amp; Seeded Dataset Controls</h3>
+                  <p>Manage persisted browser records, backups, or restore the representative retail dataset</p>
+                </div>
+              </div>
+              <div class="card-body" style="display:flex; flex-direction:column; gap:14px;">
+                <div style="background:var(--bg-subtle); border:1px solid var(--border); padding:14px; border-radius:10px; font-size:13px;">
+                  <strong>Storage Engine:</strong> Browser <code>localStorage</code> (Instant persistence across sessions)<br/>
+                  <strong>Current Store Dataset:</strong> <span id="settings-db-stats"></span>
+                </div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                  <button class="btn btn-soft" onclick="exportFullBackupJson()">↓ Export Full System Backup (.json)</button>
+                  <button class="btn btn-danger-outline" onclick="resetCurrentStoreDataset()">↺ Reset to Seeded Dataset</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Built-in ISO/IEC 25010 Pilot User Evaluation Tool -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Pilot Store Usability &amp; Quality Assessment (ISO/IEC 25010)</h3>
+                <p>Built-in evaluation module for cooperating retail enterprises during pilot deployment</p>
+              </div>
+              <span id="iso-mean-badge" class="badge badge-healthy">Mean Rating: 4.80 / 5.00</span>
+            </div>
+            <div class="card-body">
+              <form class="grid-3" onsubmit="submitIsoEvaluation(event)">
+                <div class="field">
+                  <label>Functional Suitability (1–5)</label>
+                  <select id="iso-func" class="select"><option value="5">5 - Strongly Agree</option><option value="4">4 - Agree</option><option value="3">3 - Neutral</option></select>
+                </div>
+                <div class="field">
+                  <label>Usability &amp; Explainability (1–5)</label>
+                  <select id="iso-use" class="select"><option value="5">5 - Strongly Agree</option><option value="4">4 - Agree</option><option value="3">3 - Neutral</option></select>
+                </div>
+                <div class="field">
+                  <label>Reliability &amp; Performance (1–5)</label>
+                  <select id="iso-rel" class="select"><option value="5">5 - Strongly Agree</option><option value="4">4 - Agree</option><option value="3">3 - Neutral</option></select>
+                </div>
+                <div class="field" style="grid-column: 1 / -1;">
+                  <label>Store Owner Comments / Pilot Feedback</label>
+                  <input id="iso-notes" type="text" class="input" placeholder="e.g., Reorder alerts helped prevent pancit canton stockout during weekend rush." />
+                </div>
+                <div>
+                  <button type="submit" class="btn btn-emerald">Submit Pilot Evaluation</button>
+                </div>
+              </form>
+              <div id="iso-history" style="margin-top:16px; display:flex; flex-direction:column; gap:8px;"></div>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- =================================================================
+       MODALS (ADD/EDIT PRODUCT, QUICK SALE, AI FORMULA INSPECTOR, PO SLIP)
+  ================================================================= -->
+  <!-- 1. Add / Edit Product Modal -->
+  <div id="product-modal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="product-modal-title">Add New Product</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('product-modal')">✕</button>
+      </div>
+      <form id="product-form" onsubmit="saveProductForm(event)">
+        <div class="modal-body">
+          <input type="hidden" id="prod-edit-sku" />
+          <div class="grid-2" style="gap:12px;">
+            <div class="field">
+              <label for="prod-sku">SKU Code</label>
+              <input id="prod-sku" type="text" class="input" placeholder="e.g., SKU-125" required />
+            </div>
+            <div class="field">
+              <label for="prod-category">Category</label>
+              <select id="prod-category" class="select">
+                <option>Instant Noodles</option>
+                <option>Dairy &amp; Beverage</option>
+                <option>Coffee &amp; Beverage</option>
+                <option>Staple Grains</option>
+                <option>Canned Goods</option>
+                <option>Condiments</option>
+                <option>Snacks &amp; Biscuits</option>
+                <option>Household Care</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="prod-name">Product Name</label>
+            <input id="prod-name" type="text" class="input" placeholder="e.g., Century Tuna Flakes in Oil 155g" required />
+          </div>
+          <div class="grid-3" style="gap:12px;">
+            <div class="field">
+              <label for="prod-cost">Unit Cost (₱)</label>
+              <input id="prod-cost" type="number" step="0.01" min="1" class="input" required />
+            </div>
+            <div class="field">
+              <label for="prod-price">Selling Price (₱)</label>
+              <input id="prod-price" type="number" step="0.01" min="1" class="input" required />
+            </div>
+            <div class="field">
+              <label for="prod-stock">Current Stock</label>
+              <input id="prod-stock" type="number" min="0" class="input" required />
+            </div>
+          </div>
+          <div class="grid-2" style="gap:12px;">
+            <div class="field">
+              <label for="prod-lead">Supplier Lead Time (Days)</label>
+              <input id="prod-lead" type="number" min="1" max="30" class="input" value="2" required />
+            </div>
+            <div class="field">
+              <label for="prod-supplier">Primary Supplier</label>
+              <input id="prod-supplier" type="text" class="input" value="Victorias Wholesale Trading" />
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="closeModal('product-modal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Product</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 2. Stock Adjustment / Quick Restock Modal -->
+  <div id="adjust-modal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="adjust-modal-title">Adjust Inventory Stock</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('adjust-modal')">✕</button>
+      </div>
+      <form onsubmit="saveStockAdjustment(event)">
+        <div class="modal-body">
+          <input type="hidden" id="adj-sku" />
+          <div id="adj-product-info" style="background:var(--bg-subtle); padding:12px; border-radius:8px; margin-bottom:14px; font-size:13px;"></div>
+          <div class="grid-2" style="gap:12px;">
+            <div class="field">
+              <label for="adj-type">Adjustment Type</label>
+              <select id="adj-type" class="select">
+                <option value="add">Restock / Stock-In (+)</option>
+                <option value="sub">Spoilage / Shrinkage (-)</option>
+                <option value="set">Physical Count Override (=)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="adj-qty">Quantity</label>
+              <input id="adj-qty" type="number" min="0" class="input" value="24" required />
+            </div>
+          </div>
+          <div class="field">
+            <label for="adj-reason">Audit Note / Reference</label>
+            <input id="adj-reason" type="text" class="input" value="Supplier delivery received" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="closeModal('adjust-modal')">Cancel</button>
+          <button type="submit" class="btn btn-emerald">Apply Stock Update</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 3. Explainable AI Inspector Modal -->
+  <div id="ai-modal" class="modal-backdrop">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3 id="ai-modal-title">Explainable AI Replenishment Breakdown</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('ai-modal')">✕</button>
+      </div>
+      <div class="modal-body" id="ai-modal-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" onclick="closeModal('ai-modal')">Close</button>
+        <button type="button" id="ai-modal-restock-btn" class="btn btn-emerald">Create 1-Click Restock PO</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. Printable Purchase Order Modal -->
+  <div id="po-modal" class="modal-backdrop">
+    <div class="modal modal-lg">
+      <div class="modal-header no-print">
+        <h3 id="po-modal-title">Purchase Order Slip</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('po-modal')">✕</button>
+      </div>
+      <div class="modal-body" id="po-modal-body"></div>
+      <div class="modal-footer no-print">
+        <button type="button" class="btn btn-outline" onclick="closeModal('po-modal')">Close</button>
+        <button type="button" class="btn btn-primary" onclick="window.print()">Print Restock Slip</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. Quick Record Sale Modal -->
+  <div id="quick-sale-modal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Quick Daily Sales Entry</h3>
+        <button class="btn btn-outline btn-sm" onclick="closeModal('quick-sale-modal')">✕</button>
+      </div>
+      <form onsubmit="submitQuickSaleModal(event)">
+        <div class="modal-body">
+          <div class="field">
+            <label for="qs-sku">Select Product</label>
+            <select id="qs-sku" class="select" required></select>
+          </div>
+          <div class="grid-2" style="gap:12px;">
+            <div class="field">
+              <label for="qs-qty">Units Sold</label>
+              <input id="qs-qty" type="number" min="1" value="5" class="input" required />
+            </div>
+            <div class="field">
+              <label for="qs-date">Date</label>
+              <input id="qs-date" type="date" class="input" required />
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="closeModal('quick-sale-modal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save &amp; Update Stock</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATIONS -->
+  <div id="toast-stack" class="toast-stack"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

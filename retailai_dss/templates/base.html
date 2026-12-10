@@ -1,0 +1,260 @@
+{% load humanize %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}{{ page_title|default:t.nav_home }} — {{ store.name }}{% endblock %}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen flex">
+
+  <!-- MOBILE SIDEBAR BACKDROP -->
+  <div id="mobile-nav-backdrop" onclick="toggleMobileNav(false)" class="fixed inset-0 bg-slate-900/60 z-30 hidden lg:hidden"></div>
+
+  <!-- RESPONSIVE LEFT NAVIGATION SIDEBAR -->
+  <aside id="app-sidebar" class="w-64 bg-slate-950 text-slate-200 flex flex-col fixed inset-y-0 left-0 z-40 border-r border-slate-800 transform -translate-x-full lg:translate-x-0 transition-transform duration-200">
+    <div class="h-16 px-5 flex items-center justify-between border-b border-slate-800/80">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-teal-500 flex items-center justify-center shadow shrink-0">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 3v18h18M19 9l-5 5-4-4-3 3"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <div class="font-extrabold text-sm text-white tracking-tight truncate">{{ store.name }}</div>
+          <div class="text-[11px] text-teal-400 truncate">Smart Stock Helper</div>
+        </div>
+      </div>
+      <button onclick="toggleMobileNav(false)" class="lg:hidden text-slate-400 hover:text-white p-1">✕</button>
+    </div>
+
+    <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto text-sm">
+      <div class="px-3 pt-1 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">{{ t.nav_group_daily }}</div>
+
+      <a href="{% url 'dashboard' %}" class="flex items-center justify-between px-3 py-2.5 rounded-lg transition {% if active_nav == 'dashboard' %}bg-blue-600 text-white font-semibold shadow{% else %}text-slate-300 hover:bg-slate-800/80 hover:text-white{% endif %}">
+        <span>{{ t.nav_home }}</span>
+      </a>
+
+      <a href="{% url 'sales' %}" class="flex items-center justify-between px-3 py-2.5 rounded-lg transition {% if active_nav == 'sales' %}bg-blue-600 text-white font-semibold shadow{% else %}text-slate-300 hover:bg-slate-800/80 hover:text-white{% endif %}">
+        <span>{{ t.nav_sales }}</span>
+        <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/15">{{ global_sales_count }}</span>
+      </a>
+
+      <a href="{% url 'inventory' %}" class="flex items-center justify-between px-3 py-2.5 rounded-lg transition {% if active_nav == 'inventory' %}bg-blue-600 text-white font-semibold shadow{% else %}text-slate-300 hover:bg-slate-800/80 hover:text-white{% endif %}">
+        <span>{{ t.nav_inventory }}</span>
+        <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/15">{{ global_sku_count }}</span>
+      </a>
+
+      <div class="px-3 pt-4 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">{{ t.nav_group_restock }}</div>
+
+      <a href="{% url 'replenishment' %}" class="flex items-center justify-between px-3 py-2.5 rounded-lg transition {% if active_nav == 'replenishment' or active_nav == 'notifications' %}bg-blue-600 text-white font-semibold shadow{% else %}text-slate-300 hover:bg-slate-800/80 hover:text-white{% endif %}">
+        <span>{{ t.nav_buy }}</span>
+        {% if global_alert_count > 0 %}
+        <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-600 text-white">{{ global_alert_count }}</span>
+        {% endif %}
+      </a>
+
+      {% if is_owner %}
+      <a href="{% url 'suppliers' %}" class="flex items-center justify-between px-3 py-2.5 rounded-lg transition {% if active_nav == 'suppliers' %}bg-blue-600 text-white font-semibold shadow{% else %}text-slate-300 hover:bg-slate-800/80 hover:text-white{% endif %}">
+        <span>{{ t.nav_suppliers }}</span>
+        <span class="text-[11px] px-2 py-0.5 rounded-full bg-white/15">{{ global_supplier_count }}</span>
+      </a>
+      {% endif %}
+
+      <a href="{% url 'analytics' %}" class="flex items-center justify-between px-3 py-2.5 rounded-lg transition {% if active_nav == 'analytics' %}bg-blue-600 text-white font-semibold shadow{% else %}text-slate-300 hover:bg-slate-800/80 hover:text-white{% endif %}">
+        <span>{{ t.nav_trends }}</span>
+      </a>
+
+      {% if is_owner %}
+      <div class="px-3 pt-4 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">{{ t.nav_group_settings }}</div>
+      <a href="{% url 'settings' %}" class="flex items-center justify-between px-3 py-2.5 rounded-lg transition {% if active_nav == 'settings' %}bg-blue-600 text-white font-semibold shadow{% else %}text-slate-300 hover:bg-slate-800/80 hover:text-white{% endif %}">
+        <span>{{ t.nav_settings }}</span>
+      </a>
+      {% endif %}
+    </nav>
+
+    <!-- USER FOOTER -->
+    <div class="p-4 border-t border-slate-800 flex items-center justify-between gap-2">
+      <div class="min-w-0">
+        <div class="text-xs font-bold text-white truncate">{{ request.user.get_full_name|default:request.user.username }}</div>
+        <div class="text-[11px] text-slate-400 truncate">{{ role_label }}</div>
+      </div>
+      <a href="{% url 'logout' %}" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 shrink-0">
+        {{ t.sign_out }}
+      </a>
+    </div>
+  </aside>
+
+  <!-- MAIN CONTENT -->
+  <div class="flex-1 lg:ml-64 flex flex-col min-w-0">
+    <!-- TOPBAR -->
+    <header class="h-16 bg-white border-b border-slate-200 px-4 sm:px-7 flex items-center justify-between sticky top-0 z-20 gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <button onclick="toggleMobileNav(true)" class="lg:hidden p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700" aria-label="Open menu">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+          </svg>
+        </button>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-extrabold text-slate-900 leading-tight truncate">{{ page_title }}</h1>
+          <p class="text-[11px] sm:text-xs text-slate-500 truncate">{{ page_subtitle }}</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+        <a href="{% url 'replenishment' %}" class="relative p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600" title="{{ t.nav_buy }}">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+          </svg>
+          {% if global_alert_count > 0 %}
+          <span class="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center border-2 border-white">
+            {{ global_alert_count }}
+          </span>
+          {% endif %}
+        </a>
+        {% if active_nav != 'sales' %}
+        <a href="{% url 'sales' %}" class="px-3 sm:px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold shadow-sm whitespace-nowrap">
+          {{ t.cta_record_sales }}
+        </a>
+        {% endif %}
+      </div>
+    </header>
+
+    <!-- FLASH MESSAGES -->
+    {% if messages %}
+    <div class="px-4 sm:px-7 pt-4 space-y-2">
+      {% for msg in messages %}
+      <div class="px-4 py-3 rounded-xl text-sm font-medium border {% if msg.tags == 'error' %}bg-rose-50 text-rose-800 border-rose-200{% elif msg.tags == 'warning' %}bg-amber-50 text-amber-800 border-amber-200{% else %}bg-emerald-50 text-emerald-800 border-emerald-200{% endif %}">
+        {{ msg }}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <!-- PAGE BODY -->
+    <main class="p-4 sm:p-7 max-w-7xl w-full mx-auto space-y-6">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <!-- FRIENDLY "WHY RESTOCK THIS?" MODAL -->
+  <div id="ai-inspector-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <h3 id="ai-modal-title" class="font-extrabold text-slate-900">Restock Advice</h3>
+        <button onclick="closeAiModal()" class="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-semibold hover:bg-slate-50">Close ✕</button>
+      </div>
+      <div id="ai-modal-body" class="p-6 space-y-4 text-sm"></div>
+    </div>
+  </div>
+
+  <!-- FRIENDLY "?" HELP POPUP -->
+  <div id="help-tip-modal" class="fixed inset-0 bg-slate-900/40 hidden items-center justify-center p-4 z-50" onclick="closeHelpTip()">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-sm w-full p-5" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between mb-2">
+        <h4 id="help-tip-title" class="font-extrabold text-sm text-slate-900">Quick Tip</h4>
+        <button onclick="closeHelpTip()" class="text-xs font-bold text-slate-400 hover:text-slate-700">✕</button>
+      </div>
+      <p id="help-tip-text" class="text-xs text-slate-600 leading-relaxed"></p>
+    </div>
+  </div>
+
+  <script>
+    function toggleMobileNav(open) {
+      const sb = document.getElementById("app-sidebar");
+      const bd = document.getElementById("mobile-nav-backdrop");
+      if (open) {
+        sb.classList.remove("-translate-x-full");
+        bd.classList.remove("hidden");
+      } else {
+        sb.classList.add("-translate-x-full");
+        bd.classList.add("hidden");
+      }
+    }
+
+    function openHelpTip(title, text) {
+      document.getElementById("help-tip-title").textContent = title;
+      document.getElementById("help-tip-text").textContent = text;
+      const m = document.getElementById("help-tip-modal");
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+    }
+
+    function closeHelpTip() {
+      const m = document.getElementById("help-tip-modal");
+      m.classList.add("hidden");
+      m.classList.remove("flex");
+    }
+
+    function closeAiModal() {
+      const m = document.getElementById("ai-inspector-modal");
+      m.classList.add("hidden");
+      m.classList.remove("flex");
+    }
+
+    async function inspectAiProduct(productId) {
+      const resp = await fetch(`/replenishment/inspect/${productId}/`);
+      if (!resp.ok) return;
+      const d = await resp.json();
+      const unit = d.unit_label || "pcs";
+      const speedLabel = d.abc_tier === "A" ? "Best-Seller" : d.abc_tier === "B" ? "Steady Seller" : "Slow-Moving";
+      const trendWord = d.trend_label === "Rising" ? "Selling faster lately" : d.trend_label === "Declining" ? "Selling slower lately" : "Selling steadily";
+      const costLine = d.est_order_cost !== null && d.recommended_qty > 0
+        ? ` (about ₱${Number(d.est_order_cost).toLocaleString('en-PH', {minimumFractionDigits:2})})`
+        : "";
+
+      const confColor = d.confidence_level === "High"
+        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+        : d.confidence_level === "Medium"
+        ? "bg-amber-50 text-amber-700 border border-amber-200"
+        : "bg-slate-100 text-slate-600 border border-slate-200";
+      const spikeBadge = d.spikes_smoothed > 0
+        ? `<span class="px-3 py-1 rounded-full font-semibold bg-violet-50 text-violet-700 border border-violet-200">Bulk spike smoothed (${d.spikes_smoothed})</span>`
+        : "";
+
+      document.getElementById("ai-modal-title").textContent = d.name;
+      document.getElementById("ai-modal-body").innerHTML = `
+        <div class="bg-blue-50 border border-blue-200 rounded-xl p-4">
+          <div class="text-xs font-bold text-blue-700 mb-1">Our Advice</div>
+          <p class="text-slate-800 font-medium leading-relaxed">${d.explanation}</p>
+        </div>
+
+        <div class="flex flex-wrap gap-2 text-xs">
+          <span class="px-3 py-1 rounded-full font-semibold bg-slate-100 text-slate-700">${speedLabel}</span>
+          <span class="px-3 py-1 rounded-full font-semibold bg-slate-100 text-slate-700">${trendWord}</span>
+          <span class="px-3 py-1 rounded-full font-semibold ${confColor}">Data Confidence: ${d.confidence_label}</span>
+          ${spikeBadge}
+        </div>
+
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs space-y-2 text-slate-700">
+          <div class="font-bold text-slate-900">How We Calculated This:</div>
+          <div class="flex justify-between"><span>Typical sales speed (last ${d.ma_window} days)</span><strong>${d.pace_text} (${d.ma_daily}/day)</strong></div>
+          <div class="flex justify-between"><span>Stock right now</span><strong>${d.stock} ${unit} (${d.days_left_text})</strong></div>
+          <div class="flex justify-between"><span>Alert level (delivery ${d.lead_time}d + safety cushion)</span><strong class="text-amber-700">${d.rop} ${unit}</strong></div>
+
+          <div class="border-t border-slate-200 pt-2 mt-2 font-bold text-slate-900">Order Size Breakdown:</div>
+          <div class="flex justify-between"><span>1. Needed for ${d.coverage_days} days of sales</span><strong>${d.coverage_need} ${unit}</strong></div>
+          ${d.occasion_extra_qty > 0 ? `<div class="flex justify-between text-amber-700"><span>+ Upcoming occasion (${(d.occasion_names || []).join(", ")})</span><strong>+${d.occasion_extra_qty} ${unit}</strong></div>` : ""}
+          <div class="flex justify-between"><span>2. Extra safety cushion (${d.service_target_pct || 95}% protection)</span><strong>+${d.safety_stock} ${unit}</strong></div>
+          <div class="flex justify-between"><span>3. Expected stock left when delivery arrives</span><strong>−${d.expected_stock_on_arrival} ${unit}</strong></div>
+          ${d.pending_po_qty > 0 ? `<div class="flex justify-between text-blue-700"><span>4. Already on a pending shopping list</span><strong>−${d.pending_po_qty} ${unit}</strong></div>` : ""}
+          <div class="flex justify-between border-t border-slate-200 pt-2 text-sm">
+            <span class="font-bold text-slate-900">Suggested to Buy</span>
+            <strong class="text-emerald-700">${d.recommended_qty > 0 ? `+${d.recommended_qty} ${unit}${costLine}` : "No need to buy yet"}</strong>
+          </div>
+        </div>
+      `;
+      const m = document.getElementById("ai-inspector-modal");
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+    }
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

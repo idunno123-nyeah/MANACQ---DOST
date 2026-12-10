@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block content %}
+<!-- TOP SUMMARY CARDS -->
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+  <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+    <div class="text-xs font-semibold text-slate-500">Active Suppliers</div>
+    <div class="text-2xl font-extrabold text-slate-900 mt-1">{{ supplier_rows|length }}</div>
+    <div class="text-xs text-slate-500 mt-1">Local wholesalers &amp; route distributors</div>
+  </div>
+  <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+    <div class="text-xs font-semibold text-slate-500">Products Linked</div>
+    <div class="text-2xl font-extrabold text-blue-600 mt-1">{{ linked_products_count }} Products</div>
+    <div class="text-xs text-slate-500 mt-1">Auto-grouped on your restock orders</div>
+  </div>
+  <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+    <div class="text-xs font-semibold text-slate-500">Pending Deliveries</div>
+    <div class="text-2xl font-extrabold {% if pending_po_count > 0 %}text-amber-600{% else %}text-emerald-600{% endif %} mt-1">{{ pending_po_count }} Orders</div>
+    <div class="text-xs text-slate-500 mt-1">
+      <a href="{% url 'replenishment' %}" class="text-blue-600 font-semibold hover:underline">View Supplier Orders →</a>
+    </div>
+  </div>
+</div>
+
+<!-- SUPPLIER DIRECTORY TABLE -->
+<div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+  <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h2 class="text-sm font-bold text-slate-900">My Suppliers &amp; Wholesalers</h2>
+      <p class="text-xs text-slate-500">Manage supplier contacts and usual delivery days so orders group automatically per wholesaler.</p>
+    </div>
+    <button type="button" onclick="openAddSupplierModal()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs">
+      + Add Supplier
+    </button>
+  </div>
+
+  <div class="overflow-x-auto">
+    <table class="w-full text-left text-xs">
+      <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] border-b border-slate-200">
+        <tr>
+          <th class="px-5 py-3">Supplier / Wholesaler</th>
+          <th class="px-4 py-3">Contact Details</th>
+          <th class="px-4 py-3">Usual Delivery</th>
+          <th class="px-4 py-3">Products Supplied</th>
+          <th class="px-4 py-3">Delivery History</th>
+          <th class="px-4 py-3">Restock Status</th>
+          <th class="px-4 py-3">Actions</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for row in supplier_rows %}
+        <tr class="hover:bg-slate-50">
+          <td class="px-5 py-3.5">
+            <div class="font-bold text-slate-900 text-sm">{{ row.supplier.name }}</div>
+            {% if row.supplier.notes %}
+            <div class="text-[11px] text-slate-500 mt-0.5">{{ row.supplier.notes }}</div>
+            {% endif %}
+          </td>
+          <td class="px-4 py-3.5">
+            <div class="font-semibold text-slate-800">{{ row.supplier.contact_person|default:"—" }}</div>
+            <div class="text-[11px] text-blue-700 font-semibold mt-0.5">{{ row.supplier.contact_number|default:"No number saved" }}</div>
+          </td>
+          <td class="px-4 py-3.5">
+            <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-bold">
+              {{ row.supplier.default_lead_time_days }} {% if row.supplier.default_lead_time_days == 1 %}day{% else %}days{% endif %}
+            </span>
+            {% if row.actual_avg_lead %}
+            <div class="text-[11px] {% if row.actual_avg_lead > row.supplier.default_lead_time_days %}text-amber-700 font-semibold{% else %}text-emerald-700{% endif %} mt-1">
+              Actual avg: {{ row.actual_avg_lead }}d
+            </div>
+            {% endif %}
+          </td>
+          <td class="px-4 py-3.5 max-w-xs">
+            <div class="font-bold text-slate-800">{{ row.product_count }} {% if row.product_count == 1 %}item{% else %}items{% endif %}</div>
+            {% if row.product_names %}
+            <div class="text-[11px] text-slate-500 truncate mt-0.5" title="{{ row.product_names }}">{{ row.product_names }}</div>
+            {% endif %}
+          </td>
+          <td class="px-4 py-3.5">
+            {% if row.completed_orders > 0 %}
+            <div class="font-bold text-slate-900">{{ row.completed_orders }} {% if row.completed_orders == 1 %}delivery{% else %}deliveries{% endif %}</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">Total: ₱{{ row.total_spend|floatformat:2|intcomma }}</div>
+            {% if row.open_discrepancies > 0 %}
+            <a href="{% url 'replenishment' %}" class="inline-flex items-center mt-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold hover:bg-amber-200">
+              ⚠ {{ row.open_discrepancies }} open report{% if row.open_discrepancies > 1 %}s{% endif %}
+            </a>
+            {% elif row.total_discrepancies > 0 %}
+            <div class="text-[10px] text-slate-500 mt-0.5">{{ row.total_discrepancies }} discrepancy resolved</div>
+            {% endif %}
+            {% else %}
+            <span class="text-slate-400">No deliveries yet</span>
+            {% endif %}
+          </td>
+          <td class="px-4 py-3.5">
+            {% if row.low_count > 0 %}
+            <a href="{% url 'replenishment' %}" class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold hover:bg-rose-100">
+              🔴 {{ row.low_count }} need restock (₱{{ row.est_restock_cost|floatformat:2|intcomma }})
+            </a>
+            {% elif row.pending_po_count > 0 %}
+            <a href="{% url 'replenishment' %}?tab=on_order" class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 font-bold hover:bg-blue-100">
+              🚚 {{ row.pending_po_count }} delivery on the way
+            </a>
+            {% else %}
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold">
+              🟢 All stocked
+            </span>
+            {% endif %}
+          </td>
+          <td class="px-4 py-3.5">
+            <div class="flex gap-1.5 flex-wrap">
+              <button type="button" onclick="openEditSupplierModal({{ row.supplier.id }}, '{{ row.supplier.name|escapejs }}', '{{ row.supplier.contact_person|escapejs }}', '{{ row.supplier.contact_number|escapejs }}', {{ row.supplier.default_lead_time_days }}, '{{ row.supplier.notes|escapejs }}')" class="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 font-semibold">
+                Edit
+              </button>
+              <form method="post" onsubmit="return confirm('Remove {{ row.supplier.name|escapejs }} from your active suppliers?')">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="delete_supplier" />
+                <input type="hidden" name="supplier_id" value="{{ row.supplier.id }}" />
+                <button type="submit" class="px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 font-semibold">Remove</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="7" class="px-6 py-10 text-center text-slate-500">
+            No suppliers added yet. Click <strong>+ Add Supplier</strong> to save your first wholesaler.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ADD / EDIT SUPPLIER MODAL -->
+<div id="supplier-modal" class="fixed inset-0 bg-slate-900/50 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
+    <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+      <h3 id="sm-title" class="font-extrabold text-slate-900">Add New Supplier</h3>
+      <button type="button" onclick="hideSupplierModal()" class="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-semibold">✕</button>
+    </div>
+    <form method="post" class="p-6 space-y-4 text-xs">
+      {% csrf_token %}
+      <input type="hidden" id="sm-action" name="action" value="add_supplier" />
+      <input type="hidden" id="sm-id" name="supplier_id" value="" />
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Supplier / Wholesaler Name</label>
+        <input id="sm-name" name="name" maxlength="100" required placeholder="e.g., Silay Wholesale Mart" class="w-full px-3 py-2 rounded-lg border border-slate-300" />
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">Contact Person</label>
+          <input id="sm-person" name="contact_person" maxlength="80" placeholder="e.g., Kuya Ben" class="w-full px-3 py-2 rounded-lg border border-slate-300" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">PH Mobile Number</label>
+          <input id="sm-number" name="contact_number" type="tel" inputmode="numeric" maxlength="16" pattern="^\+63 9\d{2} \d{3} \d{4}$" title="Enter a 10-digit Philippine mobile number starting with 9 (e.g., +63 917 123 4567)" oninput="formatPhMobileInput(this)" placeholder="+63 917 123 4567" class="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono" />
+          <div class="text-[10px] text-slate-400 mt-0.5">10-digit PH mobile (+63 9XX XXX XXXX)</div>
+        </div>
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Usual Delivery Wait (Days)</label>
+        <input id="sm-lead" name="default_lead_time_days" type="number" min="1" max="30" value="2" required class="w-full px-3 py-2 rounded-lg border border-slate-300" />
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Delivery Notes (Optional)</label>
+        <input id="sm-notes" name="notes" maxlength="150" placeholder="e.g., Delivers Tue/Thu/Sat morning" class="w-full px-3 py-2 rounded-lg border border-slate-300" />
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="hideSupplierModal()" class="px-4 py-2 rounded-lg border border-slate-200 font-semibold">Cancel</button>
+        <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Save Supplier</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function formatPhMobileInput(el) {
+    let digits = el.value.replace(/\D/g, "");
+    if (!digits) {
+      el.value = "";
+      return;
+    }
+    if (digits.startsWith("63")) {
+      digits = digits.slice(2);
+    } else if (digits.startsWith("0")) {
+      digits = digits.slice(1);
+    }
+    digits = digits.slice(0, 10);
+    if (!digits) {
+      el.value = "";
+      return;
+    }
+    let formatted = "+63 " + digits.slice(0, 3);
+    if (digits.length > 3) formatted += " " + digits.slice(3, 6);
+    if (digits.length > 6) formatted += " " + digits.slice(6, 10);
+    el.value = formatted;
+  }
+  function showSupplierModal() {
+    const el = document.getElementById("supplier-modal");
+    el.classList.remove("hidden");
+    el.classList.add("flex");
+  }
+  function hideSupplierModal() {
+    const el = document.getElementById("supplier-modal");
+    el.classList.add("hidden");
+    el.classList.remove("flex");
+  }
+  function openAddSupplierModal() {
+    document.getElementById("sm-title").textContent = "Add New Supplier";
+    document.getElementById("sm-action").value = "add_supplier";
+    document.getElementById("sm-id").value = "";
+    document.getElementById("sm-name").value = "";
+    document.getElementById("sm-person").value = "";
+    document.getElementById("sm-number").value = "";
+    document.getElementById("sm-lead").value = "2";
+    document.getElementById("sm-notes").value = "";
+    showSupplierModal();
+  }
+  function openEditSupplierModal(id, name, person, number, lead, notes) {
+    document.getElementById("sm-title").textContent = "Edit Supplier";
+    document.getElementById("sm-action").value = "edit_supplier";
+    document.getElementById("sm-id").value = id;
+    document.getElementById("sm-name").value = name;
+    document.getElementById("sm-person").value = person;
+    document.getElementById("sm-number").value = number;
+    document.getElementById("sm-lead").value = lead;
+    document.getElementById("sm-notes").value = notes;
+    showSupplierModal();
+  }
+</script>
+{% endblock %}

@@ -1,0 +1,385 @@
+{% extends "base.html" %}
+{% load humanize %}
+
+{% block content %}
+<!-- UNIFIED DAILY SALES ENTRY CARD (2 CLEAN TABS, ZERO REDUNDANCY) -->
+<div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+  <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h2 class="text-sm font-bold text-slate-900">Record Daily Sales</h2>
+      <p class="text-xs text-slate-500">Enter 1 item or your full end-of-day sales tally, or import from Excel / CSV.</p>
+    </div>
+    <div class="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs font-bold gap-1">
+      <button type="button" id="btn-mode-sold" onclick="switchSalesMode('sold')" class="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white shadow-xs transition">
+        Record Sales
+      </button>
+      <button type="button" id="btn-mode-csv" onclick="switchSalesMode('csv')" class="px-3.5 py-1.5 rounded-lg text-slate-600 hover:bg-white transition">
+        Import Excel / CSV
+      </button>
+    </div>
+  </div>
+
+  <!-- TAB 1: RECORD SALES (HANDLES 1 PRODUCT OR FULL END-OF-DAY SHEET) -->
+  <form id="panel-mode-sold" method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="daily_tally" />
+    <div class="px-6 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <input type="text" id="sold-search" oninput="filterSheetRows('sold')" placeholder="🔍 Search product..." class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs w-48 sm:w-60 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        <input type="date" name="tally_date" value="{{ today }}" max="{{ today }}" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white" />
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="text-xs text-slate-700 bg-white border border-slate-200 rounded-lg px-3 py-1.5">
+          Entered: <strong id="sold-items-count">0</strong> items
+          <span class="mx-1.5 text-slate-300">•</span>
+          Total: <strong id="sold-peso-total" class="text-emerald-700 text-sm">₱0.00</strong>
+        </div>
+        <button type="button" onclick="clearSoldSheet()" class="text-xs font-semibold text-slate-500 hover:text-slate-800">Clear</button>
+        <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs">✓ Save Sales</button>
+      </div>
+    </div>
+
+    <div class="overflow-x-auto max-h-96 overflow-y-auto">
+      <table class="w-full text-left text-xs">
+        <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] border-b border-slate-200 sticky top-0 z-10">
+          <tr>
+            <th class="px-5 py-2.5">Product</th>
+            <th class="px-4 py-2.5">Stock Left</th>
+            <th class="px-4 py-2.5">Selling Price</th>
+            <th class="px-4 py-2.5 w-52">Quantity Sold</th>
+            <th class="px-4 py-2.5 text-right">Subtotal</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for p in products %}
+          <tr class="hover:bg-slate-50 sold-sheet-row" data-search="{{ p.name|lower }} {{ p.sku|lower }} {{ p.category|lower }}">
+            <td class="px-5 py-2.5">
+              <div class="font-semibold text-slate-900">{{ p.name }}</div>
+              <div class="text-[11px] text-slate-400">{{ p.category }}</div>
+            </td>
+            <td class="px-4 py-2.5 font-bold {% if p.current_stock <= 5 %}text-rose-600{% else %}text-slate-700{% endif %}">
+              {{ p.current_stock }} {{ p.unit_label }}
+            </td>
+            <td class="px-4 py-2.5 text-slate-600 whitespace-nowrap">
+              <div class="inline-flex items-center gap-2">
+                <span id="sales-price-label-{{ p.id }}" class="inline-block w-16 tabular-nums font-semibold text-slate-700">₱{{ p.selling_price|floatformat:2|intcomma }}</span>
+                {% if is_owner %}
+                <button
+                  type="button"
+                  id="sales-price-btn-{{ p.id }}"
+                  data-cost="{{ p.unit_cost }}"
+                  data-price="{{ p.selling_price }}"
+                  onclick="openSalesPriceModal({{ p.id }}, '{{ p.name|escapejs }}', '{{ p.unit_label|escapejs }}')"
+                  title="Edit Price"
+                  class="px-2 py-0.5 rounded-md border border-slate-200 bg-white hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-700 text-[10px] font-semibold text-slate-500 transition shrink-0"
+                >✎ Edit</button>
+                {% endif %}
+              </div>
+            </td>
+            <td class="px-4 py-2.5">
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="stepSoldQty({{ p.id }}, -1)" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-200 font-bold text-slate-700">−</button>
+                <input type="number" id="tally-qty-{{ p.id }}" name="tally_qty_{{ p.id }}" min="0" max="500" placeholder="0" data-price="{{ p.selling_price }}" data-sub="sold-sub-{{ p.id }}" oninput="recalcSoldSheet()" class="sold-qty-input w-16 px-2 py-1 rounded-lg border border-slate-300 text-center font-bold text-xs focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                <button type="button" onclick="stepSoldQty({{ p.id }}, 1)" class="w-7 h-7 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-200 font-bold text-slate-700">+</button>
+                <span class="text-slate-400 ml-0.5">{{ p.unit_label }}</span>
+              </div>
+            </td>
+            <td id="sold-sub-{{ p.id }}" class="px-4 py-2.5 text-right font-bold text-slate-400">—</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </form>
+
+  <!-- TAB 2: IMPORT EXCEL / CSV -->
+  <div id="panel-mode-csv" class="hidden p-8">
+    <form method="post" enctype="multipart/form-data" class="max-w-xl mx-auto space-y-5 text-center">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="csv_import" />
+      <div class="space-y-1">
+        <h3 class="text-sm font-bold text-slate-900">Upload Historical or Weekly Sales (.CSV)</h3>
+        <p class="text-xs text-slate-500">Format: <code class="bg-slate-100 px-1.5 py-0.5 rounded font-mono">date,sku,quantity</code> — duplicate uploads, future dates, and invalid rows are blocked automatically.</p>
+      </div>
+      <div class="border-2 border-dashed border-slate-300 rounded-xl p-7 bg-slate-50 flex flex-col items-center justify-center">
+        <input type="file" name="csv_file" accept=".csv,text/csv" required class="text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100" />
+        <p class="text-[11px] text-slate-500 mt-2.5">Choose a <code class="bg-white px-1 py-0.5 rounded border border-slate-200 font-mono">.csv</code> file exported from Excel or Google Sheets.</p>
+      </div>
+      <div class="flex flex-wrap items-center justify-center gap-2.5">
+        <button type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs">↑ Upload Sales File</button>
+        <a href="{% url 'download_sample_csv' %}" class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold">↓ Download Sample CSV</a>
+        <a href="{% url 'export_sales_csv' %}" class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold">↓ Export All Sales to CSV</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- RECENT SALES HISTORY -->
+<div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+  <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h2 class="text-sm font-bold text-slate-900">Recent Sales History</h2>
+      <p class="text-xs text-slate-500">Latest recorded store sales</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="{% url 'export_sales_csv' %}" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold">↓ Export CSV</a>
+      <form method="get" class="flex gap-2">
+        <input type="text" name="q" value="{{ search_query }}" placeholder="Search product or date..." class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs w-44 sm:w-52" />
+        <button type="submit" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold">Search</button>
+      </form>
+    </div>
+  </div>
+  <div class="overflow-x-auto">
+    <table class="w-full text-left text-xs">
+      <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] border-b border-slate-200">
+        <tr>
+          <th class="px-5 py-3">Date</th>
+          <th class="px-4 py-3">Product</th>
+          <th class="px-4 py-3">Sold</th>
+          <th class="px-4 py-3">Price Each</th>
+          <th class="px-4 py-3">Total Sales</th>
+          <th class="px-4 py-3">Action</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for tx in transactions %}
+        <tr class="hover:bg-slate-50">
+          <td class="px-5 py-2.5">{{ tx.sale_date|date:"M d, Y" }}</td>
+          <td class="px-4 py-2.5 font-semibold text-slate-900">{{ tx.product.name }}</td>
+          <td class="px-4 py-2.5 font-bold">{{ tx.quantity_sold }} {{ tx.product.unit_label }}</td>
+          <td class="px-4 py-2.5">₱{{ tx.unit_price|floatformat:2|intcomma }}</td>
+          <td class="px-4 py-2.5 font-bold">₱{{ tx.total_amount|floatformat:2|intcomma }}</td>
+          <td class="px-4 py-2.5">
+            {% if is_owner %}
+            <form method="post" action="{% url 'void_sale' tx.id %}" onsubmit="return confirm('Undo this sale and return the items back to your stock?')">
+              {% csrf_token %}
+              <button type="submit" class="px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 font-semibold">Undo</button>
+            </form>
+            {% else %}
+            <span class="text-slate-400">Owner only</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="px-5 py-8 text-center text-slate-500">No sales found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% if is_owner %}
+<!-- QUICK EDIT PRICE MODAL (KEEPS TYPED DAILY TALLY INTACT) -->
+<div id="sales-price-modal" class="fixed inset-0 bg-slate-900/50 hidden items-center justify-center p-4 z-50">
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
+    <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+      <div>
+        <h3 class="font-extrabold text-slate-900">Edit Product Price</h3>
+        <p id="sp-subtitle" class="text-[11px] text-slate-500 mt-0.5"></p>
+      </div>
+      <button type="button" onclick="closeSalesPriceModal()" class="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-semibold">✕</button>
+    </div>
+    <form id="sales-price-form" onsubmit="submitSalesPriceUpdate(event)" class="p-6 space-y-4 text-xs">
+      <input type="hidden" id="sp-id" />
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">Supplier Cost (₱)</label>
+          <input id="sp-cost" type="number" step="0.01" min="0.01" max="50000" oninput="updateSalesPriceMargin()" required class="w-full px-3 py-2 rounded-lg border border-slate-300 font-bold text-slate-900" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">Selling Price (₱)</label>
+          <input id="sp-price" type="number" step="0.01" min="0.01" max="100000" oninput="updateSalesPriceMargin()" required class="w-full px-3 py-2 rounded-lg border border-slate-300 font-bold text-emerald-700" />
+        </div>
+      </div>
+      <div id="sp-margin-box" class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold"></div>
+      <div id="sp-error" class="hidden p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-semibold"></div>
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" onclick="closeSalesPriceModal()" class="px-4 py-2 rounded-lg border border-slate-200 font-semibold">Cancel</button>
+        <button id="sp-save-btn" type="submit" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">✓ Save New Price</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- FLOATING PRICE SAVED TOAST -->
+<div id="sales-price-toast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm rounded-xl bg-slate-900 text-white px-4 py-3 text-xs font-semibold shadow-xl border border-slate-700"></div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function switchSalesMode(mode) {
+    const panels = {
+      sold: document.getElementById("panel-mode-sold"),
+      csv: document.getElementById("panel-mode-csv"),
+    };
+    const btns = {
+      sold: document.getElementById("btn-mode-sold"),
+      csv: document.getElementById("btn-mode-csv"),
+    };
+    Object.keys(panels).forEach(k => {
+      const isActive = k === mode;
+      panels[k].classList.toggle("hidden", !isActive);
+      btns[k].classList.toggle("bg-blue-600", isActive);
+      btns[k].classList.toggle("text-white", isActive);
+      btns[k].classList.toggle("shadow-xs", isActive);
+      btns[k].classList.toggle("text-slate-600", !isActive);
+    });
+  }
+
+  function filterSheetRows(mode) {
+    const q = (document.getElementById(mode + "-search").value || "").trim().toLowerCase();
+    document.querySelectorAll("." + mode + "-sheet-row").forEach(row => {
+      row.classList.toggle("hidden", q !== "" && !row.dataset.search.includes(q));
+    });
+  }
+
+  function stepSoldQty(prodId, delta) {
+    const inp = document.getElementById("tally-qty-" + prodId);
+    if (!inp) return;
+    const cur = parseInt(inp.value || "0", 10) || 0;
+    const next = Math.max(0, Math.min(500, cur + delta));
+    inp.value = next > 0 ? next : "";
+    recalcSoldSheet();
+  }
+
+  function clearSoldSheet() {
+    document.querySelectorAll(".sold-qty-input").forEach(inp => { inp.value = ""; });
+    recalcSoldSheet();
+  }
+
+  function recalcSoldSheet() {
+    let itemsCount = 0;
+    let totalPeso = 0;
+    document.querySelectorAll(".sold-qty-input").forEach(inp => {
+      const qty = Math.max(0, parseInt(inp.value || "0", 10) || 0);
+      const price = parseFloat(inp.dataset.price || "0");
+      const subEl = document.getElementById(inp.dataset.sub);
+      if (qty > 0) {
+        itemsCount += 1;
+        const sub = qty * price;
+        totalPeso += sub;
+        if (subEl) {
+          subEl.textContent = "₱" + sub.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+          subEl.className = "px-4 py-2.5 text-right font-bold text-slate-900";
+        }
+      } else if (subEl) {
+        subEl.textContent = "—";
+        subEl.className = "px-4 py-2.5 text-right font-bold text-slate-400";
+      }
+    });
+    document.getElementById("sold-items-count").textContent = itemsCount;
+    document.getElementById("sold-peso-total").textContent = "₱" + totalPeso.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  let _spUnit = "";
+  function openSalesPriceModal(prodId, name, unit) {
+    const btn = document.getElementById("sales-price-btn-" + prodId);
+    _spUnit = unit || "";
+    document.getElementById("sp-id").value = prodId;
+    document.getElementById("sp-subtitle").textContent = `${name} (${unit})`;
+    document.getElementById("sp-cost").value = parseFloat(btn.dataset.cost || "0").toFixed(2);
+    document.getElementById("sp-price").value = parseFloat(btn.dataset.price || "0").toFixed(2);
+    document.getElementById("sp-error").classList.add("hidden");
+    updateSalesPriceMargin();
+    const modal = document.getElementById("sales-price-modal");
+    modal.classList.remove("hidden");
+    modal.classList.add("flex");
+    setTimeout(() => document.getElementById("sp-price").focus(), 40);
+  }
+
+  function closeSalesPriceModal() {
+    const modal = document.getElementById("sales-price-modal");
+    modal.classList.add("hidden");
+    modal.classList.remove("flex");
+  }
+
+  function updateSalesPriceMargin() {
+    const cost = parseFloat(document.getElementById("sp-cost").value);
+    const price = parseFloat(document.getElementById("sp-price").value);
+    const box = document.getElementById("sp-margin-box");
+    const btn = document.getElementById("sp-save-btn");
+    if (isNaN(cost) || isNaN(price) || cost <= 0 || price <= 0) {
+      box.className = "p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-600 font-semibold";
+      box.textContent = "Enter both supplier cost and selling price to see profit.";
+      btn.disabled = true;
+      return;
+    }
+    const profit = price - cost;
+    const margin = (profit / price) * 100;
+    const unitTxt = _spUnit ? ` per ${_spUnit}` : "";
+    if (profit < 0) {
+      box.className = "p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-semibold";
+      box.textContent = `Selling price is lower than supplier cost (loss of ₱${Math.abs(profit).toFixed(2)}${unitTxt}).`;
+      btn.disabled = true;
+    } else {
+      box.className = "p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold";
+      box.textContent = `Estimated Profit: +₱${profit.toFixed(2)}${unitTxt} (${margin.toFixed(1)}% margin)`;
+      btn.disabled = false;
+    }
+  }
+
+  function showSalesToast(msg) {
+    const toast = document.getElementById("sales-price-toast");
+    if (!toast) return;
+    toast.textContent = "✓ " + msg;
+    toast.classList.remove("hidden");
+    clearTimeout(window._salesToastTimer);
+    window._salesToastTimer = setTimeout(() => toast.classList.add("hidden"), 4000);
+  }
+
+  async function submitSalesPriceUpdate(e) {
+    e.preventDefault();
+    const prodId = document.getElementById("sp-id").value;
+    const cost = document.getElementById("sp-cost").value;
+    const price = document.getElementById("sp-price").value;
+    const errEl = document.getElementById("sp-error");
+    const saveBtn = document.getElementById("sp-save-btn");
+    const csrfInput = document.querySelector("#panel-mode-sold input[name='csrfmiddlewaretoken']");
+
+    errEl.classList.add("hidden");
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Saving...";
+
+    const formData = new FormData();
+    formData.append("unit_cost", cost);
+    formData.append("selling_price", price);
+
+    try {
+      const resp = await fetch(`/inventory/update-price/${prodId}/`, {
+        method: "POST",
+        headers: {
+          "X-CSRFToken": csrfInput ? csrfInput.value : "",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        body: formData,
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        errEl.textContent = data.error || "Could not update price.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      const formatted = "₱" + parseFloat(data.selling_price).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const lbl = document.getElementById("sales-price-label-" + prodId);
+      if (lbl) lbl.textContent = formatted;
+      const editBtn = document.getElementById("sales-price-btn-" + prodId);
+      if (editBtn) {
+        editBtn.dataset.cost = data.unit_cost;
+        editBtn.dataset.price = data.selling_price;
+      }
+      const tallyInp = document.getElementById("tally-qty-" + prodId);
+      if (tallyInp) tallyInp.dataset.price = data.selling_price;
+      recalcSoldSheet();
+      closeSalesPriceModal();
+      showSalesToast(data.message);
+    } catch (err) {
+      errEl.textContent = "Network error while saving price. Please try again.";
+      errEl.classList.remove("hidden");
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = "✓ Save New Price";
+    }
+  }
+</script>
+{% endblock %}

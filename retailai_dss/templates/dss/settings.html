@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+  <!-- STORE PROFILE & SIMPLE RESTOCK RULES -->
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+    <div class="px-6 py-4 border-b border-slate-200">
+      <h2 class="text-sm font-bold text-slate-900">My Store Information</h2>
+      <p class="text-xs text-slate-500">Update your store details and default restocking preferences</p>
+    </div>
+    <form method="post" class="p-6 space-y-4 text-xs">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="save_store" />
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Store Name</label>
+        <input name="name" value="{{ store.name }}" required class="w-full px-3 py-2 rounded-lg border border-slate-300" />
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Store Address</label>
+        <input name="location" value="{{ store.location }}" required class="w-full px-3 py-2 rounded-lg border border-slate-300" />
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Store Owner Name</label>
+        <input name="owner_name" value="{{ store.owner_name }}" required class="w-full px-3 py-2 rounded-lg border border-slate-300" />
+      </div>
+
+      <div class="pt-2 border-t border-slate-100">
+        <div class="font-bold text-slate-800 mb-3">Restocking Preferences</div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Sales Days to Look At</label>
+            <select name="ma_window_days" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
+              <option value="3" {% if store.ma_window_days == 3 %}selected{% endif %}>Last 3 Days</option>
+              <option value="7" {% if store.ma_window_days == 7 %}selected{% endif %}>Last 7 Days (Recommended)</option>
+              <option value="14" {% if store.ma_window_days == 14 %}selected{% endif %}>Last 14 Days</option>
+              <option value="30" {% if store.ma_window_days == 30 %}selected{% endif %}>Last 30 Days</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Extra Safety Cushion</label>
+            <select name="service_level_z" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
+              <option value="1.28" {% if store.service_level_z|stringformat:"s" == "1.28" %}selected{% endif %}>Normal</option>
+              <option value="1.65" {% if store.service_level_z|stringformat:"s" == "1.65" %}selected{% endif %}>Safe (Recommended)</option>
+              <option value="2.05" {% if store.service_level_z|stringformat:"s" == "2.05" %}selected{% endif %}>Extra Safe</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-600 mb-1">Days of Stock to Buy</label>
+            <select id="settings-cov-select" onchange="handleSettingsCovChange()" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
+              <option value="7" {% if store.coverage_days == 7 %}selected{% endif %}>Good for 7 Days</option>
+              <option value="10" {% if store.coverage_days == 10 %}selected{% endif %}>Good for 10 Days</option>
+              <option value="14" {% if store.coverage_days == 14 %}selected{% endif %}>Good for 14 Days</option>
+              <option value="__custom__" {% if store.coverage_days != 7 and store.coverage_days != 10 and store.coverage_days != 14 %}selected{% endif %}>Custom days...</option>
+            </select>
+            <div id="settings-cov-custom-wrap" class="{% if store.coverage_days == 7 or store.coverage_days == 10 or store.coverage_days == 14 %}hidden {% endif %}mt-2 flex items-center gap-1.5">
+              <input
+                id="settings-cov-custom"
+                type="number"
+                min="1"
+                max="30"
+                value="{{ store.coverage_days }}"
+                oninput="syncSettingsCovValue()"
+                placeholder="1–30"
+                class="w-full px-3 py-1.5 rounded-lg border border-blue-300 bg-blue-50/40 font-bold text-slate-900"
+              />
+              <span class="text-slate-500 font-semibold shrink-0">days</span>
+            </div>
+            <input type="hidden" id="settings-cov-val" name="coverage_days" value="{{ store.coverage_days }}" />
+          </div>
+        </div>
+      </div>
+
+      <button type="submit" class="px-4 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold">Save Changes</button>
+    </form>
+  </div>
+
+  <!-- SIMPLE ACCURACY CHECK (NO JARGON) -->
+  <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+    <div class="px-6 py-4 border-b border-slate-200">
+      <h2 class="text-sm font-bold text-slate-900">How Accurate Are Our Suggestions?</h2>
+      <p class="text-xs text-slate-500">Checked automatically against your store's past {{ backtest.holdout_days }} days of sales</p>
+    </div>
+    <div class="p-6 space-y-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="p-4 rounded-xl bg-blue-50 border border-blue-200">
+          <div class="text-xs font-bold text-blue-700">Sales Estimate Accuracy</div>
+          <div class="text-3xl font-extrabold text-slate-900 mt-1">{{ backtest.overall_accuracy }}%</div>
+          <div class="text-[11px] text-slate-600 mt-1">How close our daily estimates match your real sales</div>
+        </div>
+        <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200">
+          <div class="text-xs font-bold text-emerald-700">Stockout Prevention Rate</div>
+          <div class="text-3xl font-extrabold text-slate-900 mt-1">{{ backtest.overall_rop_coverage }}%</div>
+          <div class="text-[11px] text-slate-600 mt-1">How often alerts warn you in time before shelves run empty</div>
+        </div>
+      </div>
+
+      <div class="overflow-y-auto max-h-56 border border-slate-200 rounded-xl">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] sticky top-0 border-b border-slate-200">
+            <tr>
+              <th class="px-3 py-2">Product</th>
+              <th class="px-3 py-2">Estimate Accuracy</th>
+              <th class="px-3 py-2">On-Time Alerts</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {% for row in backtest.sku_results %}
+            <tr>
+              <td class="px-3 py-2 font-semibold text-slate-800">{{ row.name|truncatechars:30 }}</td>
+              <td class="px-3 py-2 font-bold text-blue-700">{{ row.forecast_accuracy }}%</td>
+              <td class="px-3 py-2 font-bold text-emerald-700">{{ row.rop_coverage_rate }}%</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SPECIAL OCCASIONS & HOLIDAYS TRACKER -->
+<div id="special-occasions" class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+  <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+    <div>
+      <h2 class="text-sm font-bold text-slate-900">🎉 Special Dates, Holidays &amp; Fiestas</h2>
+      <p class="text-xs text-slate-500">Tracked occasions highlight past sales spikes on your graph and automatically adjust your Next 7-Day Estimate.</p>
+    </div>
+    <span class="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 text-[11px] font-bold">{{ occasions|length }} Tracked</span>
+  </div>
+
+  <div class="p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- Add Special Date Form -->
+    <form method="post" class="space-y-3 text-xs bg-slate-50 border border-slate-200 rounded-xl p-4">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="add_occasion" />
+      <div class="font-bold text-slate-900 text-sm">Add Special Date or Holiday</div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Occasion Name</label>
+        <input name="name" required placeholder="e.g., Barangay Fiesta, School Opening" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white" />
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">Date</label>
+          <input name="occasion_date" type="date" required class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white" />
+        </div>
+        <div>
+          <label class="block font-semibold text-slate-600 mb-1">Expected Sales</label>
+          <select name="impact_level" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white">
+            {% for val, lbl in impact_choices %}
+            <option value="{{ val }}">{{ lbl }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Short Note (Optional)</label>
+        <input name="notes" placeholder="e.g., Extra drinks & noodles needed" class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white" />
+      </div>
+      <label class="flex items-center gap-2 text-slate-700 font-semibold">
+        <input type="checkbox" name="is_recurring" value="1" class="rounded border-slate-300" />
+        <span>Repeats every year on this date</span>
+      </label>
+      <button type="submit" class="w-full px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold">+ Save Special Date</button>
+    </form>
+
+    <!-- Tracked Occasions Table -->
+    <div class="lg:col-span-2 overflow-x-auto border border-slate-200 rounded-xl max-h-80 overflow-y-auto">
+      <table class="w-full text-left text-xs">
+        <thead class="bg-slate-50 text-slate-500 uppercase text-[11px] sticky top-0 border-b border-slate-200">
+          <tr>
+            <th class="px-4 py-2.5">Occasion</th>
+            <th class="px-4 py-2.5">Date</th>
+            <th class="px-4 py-2.5">Expected Impact</th>
+            <th class="px-4 py-2.5">Action</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for o in occasions %}
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-2.5">
+              <div class="font-bold text-slate-900">{{ o.name }}</div>
+              {% if o.notes %}<div class="text-[11px] text-slate-500">{{ o.notes }}</div>{% endif %}
+            </td>
+            <td class="px-4 py-2.5 whitespace-nowrap">
+              <div class="font-semibold text-slate-800">{% if o.is_recurring %}{{ o.occasion_date|date:"M d" }} <span class="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-bold">Yearly</span>{% else %}{{ o.occasion_date|date:"M d, Y" }}{% endif %}</div>
+            </td>
+            <td class="px-4 py-2.5">
+              <span class="px-2 py-0.5 rounded-full font-bold {% if o.impact_level == 'VERY_BUSY' %}bg-rose-50 text-rose-700{% elif o.impact_level == 'BUSY' %}bg-amber-50 text-amber-800{% elif o.impact_level == 'QUIET' %}bg-slate-100 text-slate-600{% else %}bg-blue-50 text-blue-700{% endif %}">
+                {{ o.get_impact_level_display }}
+              </span>
+            </td>
+            <td class="px-4 py-2.5">
+              <form method="post" onsubmit="return confirm('Remove {{ o.name|escapejs }}?')">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="delete_occasion" />
+                <input type="hidden" name="occasion_id" value="{{ o.id }}" />
+                <button type="submit" class="px-2.5 py-1 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 font-semibold">Remove</button>
+              </form>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="4" class="px-4 py-6 text-center text-slate-500">No special dates tracked yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function handleSettingsCovChange() {
+    const sel = document.getElementById("settings-cov-select");
+    const wrap = document.getElementById("settings-cov-custom-wrap");
+    const inp = document.getElementById("settings-cov-custom");
+    if (sel.value === "__custom__") {
+      wrap.classList.remove("hidden");
+      inp.required = true;
+      setTimeout(() => inp.focus(), 30);
+    } else {
+      wrap.classList.add("hidden");
+      inp.required = false;
+      inp.value = sel.value;
+    }
+    syncSettingsCovValue();
+  }
+  function syncSettingsCovValue() {
+    const sel = document.getElementById("settings-cov-select");
+    const inp = document.getElementById("settings-cov-custom");
+    document.getElementById("settings-cov-val").value = sel.value === "__custom__" ? inp.value : sel.value;
+  }
+</script>
+{% endblock %}
